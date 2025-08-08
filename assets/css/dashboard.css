@@ -248,7 +248,7 @@ body::before {
 /* Responsive navbar brand */
 @media (max-width: 768px) {
     .navbar-brand {
-        max-width: calc(100vw - 120px); /* Leave space for mobile toggle and icons */
+        max-width: calc(100vw - 180px); /* Leave space for mobile toggle and icons */
         font-size: 0.95rem;
     }
     
@@ -262,11 +262,31 @@ body::before {
         font-size: 0.9rem;
         line-height: 1.2;
     }
+    
+    /* Ensure right side icons are properly spaced on mobile */
+      .navbar-nav {
+          flex-direction: row;
+          gap: 10px;
+      }
+      
+      .navbar-nav .nav-item {
+          margin-left: 5px;
+      }
+      
+      /* Style the hamburger button */
+      .navbar-toggler {
+          border: none;
+          padding: 4px 8px;
+      }
+      
+      .navbar-toggler:focus {
+          box-shadow: none;
+      }
 }
 
 @media (max-width: 576px) {
     .navbar-brand {
-        max-width: calc(100vw - 100px);
+        max-width: calc(100vw - 160px);
         font-size: 0.85rem;
     }
     
@@ -280,7 +300,24 @@ body::before {
         font-size: 0.8rem;
         line-height: 1.1;
     }
-}
+    
+    /* Further adjust spacing for smaller screens */
+    .navbar-nav {
+        gap: 5px;
+    }
+    
+    .navbar-nav .nav-item {
+        margin-left: 3px;
+    }
+    
+    /* Hide notification badges on very small screens */
+     .notification-badge {
+         font-size: 0.7rem;
+         padding: 2px 5px;
+     }
+ }
+ 
+
 
 .notification-dropdown {
     width: 320px;
@@ -1253,10 +1290,24 @@ body::before {
 @media (max-width: 768px) {
     .sidebar {
         transform: translateX(-100%);
+        z-index: 1050; /* Higher than navbar collapse */
+        box-shadow: 2px 0 10px rgba(0,0,0,0.3);
     }
     
     .sidebar.show {
         transform: translateX(0);
+    }
+    
+    /* Add overlay when sidebar is open */
+    .sidebar.show::before {
+        content: '';
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0,0,0,0.5);
+        z-index: -1;
     }
     
     .main-content {

@@ -236,7 +236,7 @@ function initializeFormHandlers() {
 
 // Initialize sidebar toggle
 function initializeSidebarToggle() {
-    // Mobile sidebar toggle
+    // Mobile sidebar toggle (hamburger menu)
     $('.navbar-toggler').on('click', function() {
         $('.sidebar').toggleClass('show');
     });

@@ -52,68 +52,12 @@ $logoUrl = getSystemSetting('logo_url', 'assets/images/logo.png');
             </a>
             
             <!-- Mobile toggle -->
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+            <button class="navbar-toggler d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
                 <span class="navbar-toggler-icon"></span>
             </button>
             
             <!-- Navigation items -->
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav me-auto">
-                    <?php if (hasPermission('user_management')): ?>
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
-                            <i class="fas fa-users me-1"></i> Users
-                        </a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="users.php"><i class="fas fa-list me-2"></i>All Users</a></li>
-                            <li><a class="dropdown-item" href="users.php?action=add"><i class="fas fa-user-plus me-2"></i>Add User</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="roles.php"><i class="fas fa-user-shield me-2"></i>Roles & Permissions</a></li>
-                        </ul>
-                    </li>
-                    <?php endif; ?>
-                    
-                    <?php if (hasPermission('academic_management')): ?>
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
-                            <i class="fas fa-graduation-cap me-1"></i> Academic
-                        </a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="students.php"><i class="fas fa-user-graduate me-2"></i>Students</a></li>
-                            <li><a class="dropdown-item" href="teachers.php"><i class="fas fa-chalkboard-teacher me-2"></i>Teachers</a></li>
-                            <li><a class="dropdown-item" href="classes.php"><i class="fas fa-school me-2"></i>Classes</a></li>
-                            <li><a class="dropdown-item" href="subjects.php"><i class="fas fa-book me-2"></i>Subjects</a></li>
-                        </ul>
-                    </li>
-                    <?php endif; ?>
-                    
-                    <?php if (hasPermission('finance_management')): ?>
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
-                            <i class="fas fa-money-bill-wave me-1"></i> Finance
-                        </a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="fees.php"><i class="fas fa-receipt me-2"></i>Fee Management</a></li>
-                            <li><a class="dropdown-item" href="payments.php"><i class="fas fa-credit-card me-2"></i>Payments</a></li>
-                            <li><a class="dropdown-item" href="invoices.php"><i class="fas fa-file-invoice me-2"></i>Invoices</a></li>
-                        </ul>
-                    </li>
-                    <?php endif; ?>
-                    
-                    <?php if (hasPermission('report_generation')): ?>
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
-                            <i class="fas fa-chart-bar me-1"></i> Reports
-                        </a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="reports.php"><i class="fas fa-chart-line me-2"></i>Analytics</a></li>
-                            <li><a class="dropdown-item" href="audit-logs.php"><i class="fas fa-clipboard-list me-2"></i>Audit Logs</a></li>
-                        </ul>
-                    </li>
-                    <?php endif; ?>
-                </ul>
-                
-                <!-- Right side navigation -->
+            <!-- Right side navigation -->
                 <ul class="navbar-nav">
                     <!-- Messages -->
                     <li class="nav-item dropdown">

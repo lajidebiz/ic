@@ -1,0 +1,219 @@
+-- EKSU International College Portal Database Schema
+-- Created for comprehensive school management system
+
+CREATE DATABASE IF NOT EXISTS eksu_portal CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE eksu_portal;
+
+-- Roles table
+CREATE TABLE roles (
+    role_id INT PRIMARY KEY AUTO_INCREMENT,
+    role_name VARCHAR(50) NOT NULL UNIQUE,
+    role_description TEXT,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- Insert default roles
+INSERT INTO roles (role_id, role_name, role_description) VALUES
+(1, 'Super Admin', 'Full system access and control'),
+(2, 'Admin', 'Administrative access to most features'),
+(3, 'Guest', 'Limited access - default role for new users'),
+(4, 'Student', 'Student portal access'),
+(5, 'Teacher', 'Teacher portal access'),
+(6, 'Parent', 'Parent portal access'),
+(7, 'Accountant', 'Financial management access'),
+(8, 'Librarian', 'Library management access');
+
+-- Permissions table
+CREATE TABLE permissions (
+    permission_id INT PRIMARY KEY AUTO_INCREMENT,
+    permission_name VARCHAR(100) NOT NULL UNIQUE,
+    permission_description TEXT,
+    module_name VARCHAR(50),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Insert default permissions
+INSERT INTO permissions (permission_name, permission_description, module_name) VALUES
+('user_management', 'Manage users (create, edit, delete)', 'users'),
+('role_management', 'Manage roles and permissions', 'roles'),
+('student_management', 'Manage student records', 'students'),
+('teacher_management', 'Manage teacher records', 'teachers'),
+('academic_management', 'Manage classes, subjects, timetables', 'academics'),
+('finance_management', 'Manage fees, payments, invoices', 'finance'),
+('library_management', 'Manage library books and transactions', 'library'),
+('report_generation', 'Generate and view reports', 'reports'),
+('system_settings', 'Modify system configurations', 'settings'),
+('audit_logs', 'View system audit logs', 'logs');
+
+-- Role permissions junction table
+CREATE TABLE role_permissions (
+    role_id INT,
+    permission_id INT,
+    granted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (role_id, permission_id),
+    FOREIGN KEY (role_id) REFERENCES roles(role_id) ON DELETE CASCADE,
+    FOREIGN KEY (permission_id) REFERENCES permissions(permission_id) ON DELETE CASCADE
+);
+
+-- Grant all permissions to Super Admin
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT 1, permission_id FROM permissions;
+
+-- Grant most permissions to Admin (excluding system_settings)
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT 2, permission_id FROM permissions WHERE permission_name != 'system_settings';
+
+-- Users table
+CREATE TABLE users (
+    user_id INT PRIMARY KEY AUTO_INCREMENT,
+    username VARCHAR(50) NOT NULL UNIQUE,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    surname VARCHAR(50) NOT NULL,
+    other_name VARCHAR(50) NOT NULL,
+    phone VARCHAR(20),
+    role_id INT DEFAULT 3,
+    profile_picture VARCHAR(255),
+    is_active BOOLEAN DEFAULT TRUE,
+    email_verified BOOLEAN DEFAULT FALSE,
+    two_factor_enabled BOOLEAN DEFAULT FALSE,
+    two_factor_secret VARCHAR(32),
+    last_login TIMESTAMP NULL,
+    password_reset_token VARCHAR(100),
+    password_reset_expires TIMESTAMP NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (role_id) REFERENCES roles(role_id)
+);
+
+-- Create default super admin user (password: admin123)
+INSERT INTO users (username, email, password_hash, first_name, last_name, role_id, is_active, email_verified) VALUES
+('admin', 'admin@eksu.edu.ng', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'System', 'Administrator', 1, TRUE, TRUE);
+
+-- Login history table
+CREATE TABLE login_history (
+    login_id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT,
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    login_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    logout_time TIMESTAMP NULL,
+    session_duration INT,
+    login_status ENUM('success', 'failed', 'blocked') DEFAULT 'success',
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+-- Audit logs table
+CREATE TABLE audit_logs (
+    log_id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT,
+    action VARCHAR(100) NOT NULL,
+    table_name VARCHAR(50),
+    record_id INT,
+    old_values JSON,
+    new_values JSON,
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE SET NULL
+);
+
+-- Sessions table for custom session handling
+CREATE TABLE user_sessions (
+    session_id VARCHAR(128) PRIMARY KEY,
+    user_id INT,
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP,
+    is_active BOOLEAN DEFAULT TRUE,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+-- Academic year table
+CREATE TABLE academic_years (
+    year_id INT PRIMARY KEY AUTO_INCREMENT,
+    year_name VARCHAR(20) NOT NULL UNIQUE,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    is_current BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Classes table
+CREATE TABLE classes (
+    class_id INT PRIMARY KEY AUTO_INCREMENT,
+    class_name VARCHAR(50) NOT NULL,
+    class_level VARCHAR(20),
+    class_teacher_id INT,
+    academic_year_id INT,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (class_teacher_id) REFERENCES users(user_id),
+    FOREIGN KEY (academic_year_id) REFERENCES academic_years(year_id)
+);
+
+-- Subjects table
+CREATE TABLE subjects (
+    subject_id INT PRIMARY KEY AUTO_INCREMENT,
+    subject_name VARCHAR(100) NOT NULL,
+    subject_code VARCHAR(20) UNIQUE,
+    description TEXT,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Students table
+CREATE TABLE students (
+    student_id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT UNIQUE,
+    admission_number VARCHAR(20) UNIQUE NOT NULL,
+    class_id INT,
+    date_of_birth DATE,
+    gender ENUM('Male', 'Female'),
+    address TEXT,
+    parent_id INT,
+    admission_date DATE,
+    status ENUM('Active', 'Inactive', 'Graduated', 'Transferred') DEFAULT 'Active',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (class_id) REFERENCES classes(class_id),
+    FOREIGN KEY (parent_id) REFERENCES users(user_id)
+);
+
+-- System settings table
+CREATE TABLE system_settings (
+    setting_id INT PRIMARY KEY AUTO_INCREMENT,
+    setting_key VARCHAR(100) NOT NULL UNIQUE,
+    setting_value TEXT,
+    setting_type ENUM('text', 'number', 'boolean', 'json') DEFAULT 'text',
+    description TEXT,
+    updated_by INT,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (updated_by) REFERENCES users(user_id)
+);
+
+-- Insert default system settings
+INSERT INTO system_settings (setting_key, setting_value, setting_type, description) VALUES
+('school_name', 'EKSU International College, Ado-Ekiti', 'text', 'Official school name'),
+('school_address', 'Ado-Ekiti, Ekiti State, Nigeria', 'text', 'School address'),
+('school_phone', '+234-XXX-XXX-XXXX', 'text', 'School contact phone'),
+('school_email', 'info@eksu.edu.ng', 'text', 'School contact email'),
+('academic_session', '2024/2025', 'text', 'Current academic session'),
+('theme_color', '#722F37', 'text', 'Primary theme color (wine)'),
+('logo_url', 'assets/images/logo.png', 'text', 'School logo path'),
+('timezone', 'Africa/Lagos', 'text', 'System timezone'),
+('currency', 'NGN', 'text', 'Default currency'),
+('session_timeout', '3600', 'number', 'Session timeout in seconds');
+
+-- Create indexes for better performance
+CREATE INDEX idx_users_email ON users(email);
+CREATE INDEX idx_users_username ON users(username);
+CREATE INDEX idx_users_role ON users(role_id);
+CREATE INDEX idx_login_history_user ON login_history(user_id);
+CREATE INDEX idx_audit_logs_user ON audit_logs(user_id);
+CREATE INDEX idx_audit_logs_action ON audit_logs(action);
+CREATE INDEX idx_sessions_user ON user_sessions(user_id);
+CREATE INDEX idx_students_admission ON students(admission_number);

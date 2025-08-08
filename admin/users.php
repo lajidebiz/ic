@@ -1,0 +1,1008 @@
+<?php
+define('INCLUDED_FROM_PAGE', true);
+require_once '../config/database.php';
+require_once '../includes/auth.php';
+require_once '../includes/functions.php';
+
+// Check if user is logged in and has permission
+requireLogin();
+requirePermission('user_management');
+
+$db = new Database();
+$currentUser = getCurrentUser();
+$pageTitle = 'User Management';
+
+// Handle AJAX requests
+if (isAjaxRequest()) {
+    handleAjaxRequest();
+    exit;
+}
+
+// Handle form submissions
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    handlePostRequest();
+}
+
+// Get users with pagination
+$page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
+$limit = 25;
+$offset = ($page - 1) * $limit;
+
+// Search functionality
+$search = isset($_GET['search']) ? trim($_GET['search']) : '';
+$roleFilter = isset($_GET['role']) ? (int)$_GET['role'] : 0;
+$statusFilter = isset($_GET['status']) ? $_GET['status'] : '';
+
+// Build query
+$whereConditions = [];
+$params = [];
+
+if (!empty($search)) {
+    $whereConditions[] = "(u.first_name LIKE ? OR u.last_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)";
+    $searchTerm = "%{$search}%";
+    $params = array_merge($params, [$searchTerm, $searchTerm, $searchTerm, $searchTerm]);
+}
+
+if ($roleFilter > 0) {
+    $whereConditions[] = "u.role_id = ?";
+    $params[] = $roleFilter;
+}
+
+if (!empty($statusFilter)) {
+    $whereConditions[] = "u.status = ?";
+    $params[] = $statusFilter;
+}
+
+$whereClause = !empty($whereConditions) ? 'WHERE ' . implode(' AND ', $whereConditions) : '';
+
+// Get total count
+$countQuery = "SELECT COUNT(*) as total FROM users u {$whereClause}";
+$totalUsers = $db->selectOne($countQuery, $params)['total'];
+$totalPages = ceil($totalUsers / $limit);
+
+// Get users
+$usersQuery = "
+    SELECT u.*, r.role_name, r.role_color,
+           CONCAT(u.first_name, ' ', u.last_name) as full_name,
+           DATE_FORMAT(u.created_at, '%M %d, %Y') as formatted_date
+    FROM users u 
+    LEFT JOIN roles r ON u.role_id = r.role_id 
+    {$whereClause}
+    ORDER BY u.created_at DESC 
+    LIMIT {$limit} OFFSET {$offset}
+";
+
+$users = $db->select($usersQuery, $params);
+
+// Get roles for dropdown
+$roles = $db->select("SELECT * FROM roles WHERE status = 'active' ORDER BY role_name");
+
+// Get statistics
+$stats = [
+    'total_users' => $db->selectOne("SELECT COUNT(*) as count FROM users")['count'],
+    'active_users' => $db->selectOne("SELECT COUNT(*) as count FROM users WHERE status = 'active'")['count'],
+    'inactive_users' => $db->selectOne("SELECT COUNT(*) as count FROM users WHERE status = 'inactive'")['count'],
+    'recent_registrations' => $db->selectOne("SELECT COUNT(*) as count FROM users WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)")['count']
+];
+
+function handleAjaxRequest() {
+    global $db;
+    
+    $action = $_REQUEST['action'] ?? '';
+    
+    switch ($action) {
+        case 'get_user':
+            $userId = (int)$_GET['user_id'];
+            $user = $db->selectOne(
+                "SELECT * FROM users WHERE user_id = ?",
+                [$userId]
+            );
+            
+            if ($user) {
+                sendJsonResponse(true, 'User found', $user);
+            } else {
+                sendJsonResponse(false, 'User not found');
+            }
+            break;
+            
+        case 'check_email':
+            $email = $_GET['email'] ?? '';
+            $userId = (int)($_GET['user_id'] ?? 0);
+            
+            $query = "SELECT COUNT(*) as count FROM users WHERE email = ?";
+            $params = [$email];
+            
+            if ($userId > 0) {
+                $query .= " AND user_id != ?";
+                $params[] = $userId;
+            }
+            
+            $exists = $db->selectOne($query, $params)['count'] > 0;
+            sendJsonResponse(true, '', ['exists' => $exists]);
+            break;
+            
+        case 'toggle_status':
+            $userId = (int)$_POST['user_id'];
+            $currentStatus = $_POST['current_status'];
+            $newStatus = $currentStatus === 'active' ? 'inactive' : 'active';
+            
+            $result = $db->update(
+                'users',
+                ['status' => $newStatus, 'updated_at' => date('Y-m-d H:i:s')],
+                ['user_id' => $userId]
+            );
+            
+            if ($result) {
+                logAuditTrail('user_status_changed', 'users', $userId, "Status changed from {$currentStatus} to {$newStatus}");
+                sendJsonResponse(true, "User status updated to {$newStatus}");
+            } else {
+                sendJsonResponse(false, 'Failed to update user status');
+            }
+            break;
+            
+        default:
+            sendJsonResponse(false, 'Invalid action');
+    }
+}
+
+function handlePostRequest() {
+    global $db;
+    
+    $action = $_POST['action'] ?? '';
+    
+    switch ($action) {
+        case 'add_user':
+            addUser();
+            break;
+            
+        case 'edit_user':
+            editUser();
+            break;
+            
+        case 'delete_user':
+            deleteUser();
+            break;
+            
+        case 'bulk_action':
+            handleBulkAction();
+            break;
+    }
+}
+
+function addUser() {
+    global $db;
+    
+    try {
+        // Validate input
+        $firstName = sanitizeInput($_POST['first_name']);
+        $lastName = sanitizeInput($_POST['last_name']);
+        $email = sanitizeInput($_POST['email']);
+        $phone = sanitizeInput($_POST['phone'] ?? '');
+        $roleId = (int)$_POST['role_id'];
+        $password = $_POST['password'];
+        $status = $_POST['status'] ?? 'active';
+        
+        // Validation
+        if (empty($firstName) || empty($lastName) || empty($email) || empty($password)) {
+            throw new Exception('All required fields must be filled');
+        }
+        
+        if (!isValidEmail($email)) {
+            throw new Exception('Invalid email format');
+        }
+        
+        // Check if email already exists
+        $existingUser = $db->selectOne("SELECT user_id FROM users WHERE email = ?", [$email]);
+        if ($existingUser) {
+            throw new Exception('Email already exists');
+        }
+        
+        // Hash password
+        $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+        
+        // Generate admission number if role is student
+        $admissionNumber = null;
+        if ($roleId == 2) { // Student role
+            $admissionNumber = generateAdmissionNumber();
+        }
+        
+        $db->beginTransaction();
+        
+        // Insert user
+        $userData = [
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'email' => $email,
+            'phone' => $phone,
+            'password_hash' => $hashedPassword,
+            'role_id' => $roleId,
+            'status' => $status,
+            'admission_number' => $admissionNumber,
+            'created_at' => date('Y-m-d H:i:s'),
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+        
+        $userId = $db->insert('users', $userData);
+        
+        if (!$userId) {
+            throw new Exception('Failed to create user');
+        }
+        
+        // Log audit trail
+        logAuditTrail('user_created', 'users', $userId, "User {$firstName} {$lastName} created");
+        
+        $db->commit();
+        
+        if (isAjaxRequest()) {
+            sendJsonResponse(true, 'User created successfully');
+        } else {
+            setFlashMessage('User created successfully', 'success');
+            redirect('users.php');
+        }
+        
+    } catch (Exception $e) {
+        $db->rollback();
+        
+        if (isAjaxRequest()) {
+            sendJsonResponse(false, $e->getMessage());
+        } else {
+            setFlashMessage($e->getMessage(), 'error');
+        }
+    }
+}
+
+function editUser() {
+    global $db;
+    
+    try {
+        $userId = (int)$_POST['user_id'];
+        $firstName = sanitizeInput($_POST['first_name']);
+        $lastName = sanitizeInput($_POST['last_name']);
+        $email = sanitizeInput($_POST['email']);
+        $phone = sanitizeInput($_POST['phone'] ?? '');
+        $roleId = (int)$_POST['role_id'];
+        $status = $_POST['status'] ?? 'active';
+        
+        // Validation
+        if (empty($firstName) || empty($lastName) || empty($email)) {
+            throw new Exception('All required fields must be filled');
+        }
+        
+        if (!isValidEmail($email)) {
+            throw new Exception('Invalid email format');
+        }
+        
+        // Check if email already exists for other users
+        $existingUser = $db->selectOne(
+            "SELECT user_id FROM users WHERE email = ? AND user_id != ?",
+            [$email, $userId]
+        );
+        if ($existingUser) {
+            throw new Exception('Email already exists');
+        }
+        
+        $db->beginTransaction();
+        
+        // Update user data
+        $userData = [
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'email' => $email,
+            'phone' => $phone,
+            'role_id' => $roleId,
+            'status' => $status,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+        
+        // Update password if provided
+        if (!empty($_POST['password'])) {
+            $userData['password_hash'] = password_hash($_POST['password'], PASSWORD_DEFAULT);
+        }
+        
+        $result = $db->update('users', $userData, ['user_id' => $userId]);
+        
+        if (!$result) {
+            throw new Exception('Failed to update user');
+        }
+        
+        // Log audit trail
+        logAuditTrail('user_updated', 'users', $userId, "User {$firstName} {$lastName} updated");
+        
+        $db->commit();
+        
+        if (isAjaxRequest()) {
+            sendJsonResponse(true, 'User updated successfully');
+        } else {
+            setFlashMessage('User updated successfully', 'success');
+            redirect('users.php');
+        }
+        
+    } catch (Exception $e) {
+        $db->rollback();
+        
+        if (isAjaxRequest()) {
+            sendJsonResponse(false, $e->getMessage());
+        } else {
+            setFlashMessage($e->getMessage(), 'error');
+        }
+    }
+}
+
+function deleteUser() {
+    global $db;
+    
+    try {
+        $userId = (int)$_POST['user_id'];
+        
+        // Get user info before deletion
+        $user = $db->selectOne("SELECT first_name, last_name FROM users WHERE user_id = ?", [$userId]);
+        
+        if (!$user) {
+            throw new Exception('User not found');
+        }
+        
+        // Prevent deletion of super admin
+        if ($userId == 1) {
+            throw new Exception('Cannot delete super admin user');
+        }
+        
+        $db->beginTransaction();
+        
+        // Soft delete - update status instead of actual deletion
+        $result = $db->update(
+            'users',
+            [
+                'status' => 'deleted',
+                'email' => $user['email'] . '_deleted_' . time(),
+                'updated_at' => date('Y-m-d H:i:s')
+            ],
+            ['user_id' => $userId]
+        );
+        
+        if (!$result) {
+            throw new Exception('Failed to delete user');
+        }
+        
+        // Log audit trail
+        logAuditTrail('user_deleted', 'users', $userId, "User {$user['first_name']} {$user['last_name']} deleted");
+        
+        $db->commit();
+        
+        if (isAjaxRequest()) {
+            sendJsonResponse(true, 'User deleted successfully');
+        } else {
+            setFlashMessage('User deleted successfully', 'success');
+            redirect('users.php');
+        }
+        
+    } catch (Exception $e) {
+        $db->rollback();
+        
+        if (isAjaxRequest()) {
+            sendJsonResponse(false, $e->getMessage());
+        } else {
+            setFlashMessage($e->getMessage(), 'error');
+        }
+    }
+}
+
+function handleBulkAction() {
+    global $db;
+    
+    try {
+        $action = $_POST['bulk_action'];
+        $userIds = $_POST['user_ids'] ?? [];
+        
+        if (empty($userIds)) {
+            throw new Exception('No users selected');
+        }
+        
+        $userIds = array_map('intval', $userIds);
+        $placeholders = str_repeat('?,', count($userIds) - 1) . '?';
+        
+        $db->beginTransaction();
+        
+        switch ($action) {
+            case 'activate':
+                $db->query(
+                    "UPDATE users SET status = 'active', updated_at = NOW() WHERE user_id IN ({$placeholders})",
+                    $userIds
+                );
+                $message = 'Selected users activated successfully';
+                break;
+                
+            case 'deactivate':
+                $db->query(
+                    "UPDATE users SET status = 'inactive', updated_at = NOW() WHERE user_id IN ({$placeholders})",
+                    $userIds
+                );
+                $message = 'Selected users deactivated successfully';
+                break;
+                
+            case 'delete':
+                $db->query(
+                    "UPDATE users SET status = 'deleted', updated_at = NOW() WHERE user_id IN ({$placeholders}) AND user_id != 1",
+                    $userIds
+                );
+                $message = 'Selected users deleted successfully';
+                break;
+                
+            default:
+                throw new Exception('Invalid bulk action');
+        }
+        
+        // Log audit trail
+        logAuditTrail('bulk_user_action', 'users', 0, "Bulk action '{$action}' performed on " . count($userIds) . " users");
+        
+        $db->commit();
+        
+        if (isAjaxRequest()) {
+            sendJsonResponse(true, $message);
+        } else {
+            setFlashMessage($message, 'success');
+            redirect('users.php');
+        }
+        
+    } catch (Exception $e) {
+        $db->rollback();
+        
+        if (isAjaxRequest()) {
+            sendJsonResponse(false, $e->getMessage());
+        } else {
+            setFlashMessage($e->getMessage(), 'error');
+        }
+    }
+}
+
+include '../includes/header.php';
+?>
+
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="page-title">User Management</h1>
+            <p class="page-subtitle">Manage system users and their permissions</p>
+        </div>
+        <div>
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addUserModal">
+                <i class="fas fa-plus me-2"></i>Add New User
+            </button>
+        </div>
+    </div>
+    
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="dashboard.php">Dashboard</a></li>
+            <li class="breadcrumb-item active">Users</li>
+        </ol>
+    </nav>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="stats-card">
+            <div class="stats-icon primary">
+                <i class="fas fa-users"></i>
+            </div>
+            <h3 class="stats-number"><?php echo number_format($stats['total_users']); ?></h3>
+            <p class="stats-label">Total Users</p>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card">
+            <div class="stats-icon success">
+                <i class="fas fa-user-check"></i>
+            </div>
+            <h3 class="stats-number"><?php echo number_format($stats['active_users']); ?></h3>
+            <p class="stats-label">Active Users</p>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card">
+            <div class="stats-icon warning">
+                <i class="fas fa-user-times"></i>
+            </div>
+            <h3 class="stats-number"><?php echo number_format($stats['inactive_users']); ?></h3>
+            <p class="stats-label">Inactive Users</p>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stats-card">
+            <div class="stats-icon info">
+                <i class="fas fa-user-plus"></i>
+            </div>
+            <h3 class="stats-number"><?php echo number_format($stats['recent_registrations']); ?></h3>
+            <p class="stats-label">This Week</p>
+        </div>
+    </div>
+</div>
+
+<!-- Filters and Search -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">Search Users</label>
+                <input type="text" class="form-control" name="search" value="<?php echo htmlspecialchars($search); ?>" 
+                       placeholder="Search by name, email, or phone...">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Role</label>
+                <select class="form-select" name="role">
+                    <option value="">All Roles</option>
+                    <?php foreach ($roles as $role): ?>
+                        <option value="<?php echo $role['role_id']; ?>" 
+                                <?php echo $roleFilter == $role['role_id'] ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($role['role_name']); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Status</label>
+                <select class="form-select" name="status">
+                    <option value="">All Status</option>
+                    <option value="active" <?php echo $statusFilter === 'active' ? 'selected' : ''; ?>>Active</option>
+                    <option value="inactive" <?php echo $statusFilter === 'inactive' ? 'selected' : ''; ?>>Inactive</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">&nbsp;</label>
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-search me-1"></i>Search
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Users Table -->
+<div class="card">
+    <div class="card-header">
+        <div class="d-flex justify-content-between align-items-center">
+            <h5 class="card-title mb-0">Users List</h5>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-primary btn-sm" onclick="exportToExcel('usersTable', 'users')">
+                    <i class="fas fa-file-excel me-1"></i>Export Excel
+                </button>
+                <button type="button" class="btn btn-outline-primary btn-sm" onclick="printElement('usersTable')">
+                    <i class="fas fa-print me-1"></i>Print
+                </button>
+            </div>
+        </div>
+    </div>
+    <div class="card-body">
+        <?php if (empty($users)): ?>
+            <div class="text-center py-4">
+                <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                <h5 class="text-muted">No users found</h5>
+                <p class="text-muted">Try adjusting your search criteria or add a new user.</p>
+            </div>
+        <?php else: ?>
+            <form id="bulkActionForm">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <select class="form-select form-select-sm" name="bulk_action" style="width: auto;">
+                            <option value="">Bulk Actions</option>
+                            <option value="activate">Activate</option>
+                            <option value="deactivate">Deactivate</option>
+                            <option value="delete">Delete</option>
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Apply</button>
+                    </div>
+                    <small class="text-muted">
+                        Showing <?php echo count($users); ?> of <?php echo number_format($totalUsers); ?> users
+                    </small>
+                </div>
+                
+                <div class="table-responsive">
+                    <table class="table table-hover" id="usersTable">
+                        <thead>
+                            <tr>
+                                <th width="40">
+                                    <input type="checkbox" class="form-check-input" id="selectAll">
+                                </th>
+                                <th>User</th>
+                                <th>Email</th>
+                                <th>Phone</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Joined</th>
+                                <th width="120">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($users as $user): ?>
+                                <tr>
+                                    <td>
+                                        <input type="checkbox" class="form-check-input user-checkbox" 
+                                               name="user_ids[]" value="<?php echo $user['user_id']; ?>">
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center">
+                                            <?php if ($user['profile_picture']): ?>
+                                                <img src="../uploads/profiles/<?php echo htmlspecialchars($user['profile_picture']); ?>" 
+                                                     alt="Profile" class="rounded-circle me-2" width="32" height="32">
+                                            <?php else: ?>
+                                                <div class="user-avatar-placeholder me-2">
+                                                    <?php echo strtoupper(substr($user['first_name'], 0, 1)); ?>
+                                                </div>
+                                            <?php endif; ?>
+                                            <div>
+                                                <div class="fw-semibold"><?php echo htmlspecialchars($user['full_name']); ?></div>
+                                                <?php if ($user['admission_number']): ?>
+                                                    <small class="text-muted"><?php echo htmlspecialchars($user['admission_number']); ?></small>
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><?php echo htmlspecialchars($user['email']); ?></td>
+                                    <td><?php echo htmlspecialchars($user['phone'] ?: 'N/A'); ?></td>
+                                    <td>
+                                        <span class="badge" style="background-color: <?php echo $user['role_color'] ?: '#6c757d'; ?>">
+                                            <?php echo htmlspecialchars($user['role_name']); ?>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <button type="button" class="btn btn-sm toggle-status-btn
+                                                <?php echo $user['status'] === 'active' ? 'btn-success' : 'btn-warning'; ?>"
+                                                data-user-id="<?php echo $user['user_id']; ?>"
+                                                data-current-status="<?php echo $user['status']; ?>">
+                                            <i class="fas fa-<?php echo $user['status'] === 'active' ? 'check' : 'pause'; ?> me-1"></i>
+                                            <?php echo ucfirst($user['status']); ?>
+                                        </button>
+                                    </td>
+                                    <td>
+                                        <small class="text-muted"><?php echo $user['formatted_date']; ?></small>
+                                    </td>
+                                    <td>
+                                        <div class="btn-group" role="group">
+                                            <button type="button" class="btn btn-sm btn-outline-primary edit-user-btn"
+                                                    data-user-id="<?php echo $user['user_id']; ?>" 
+                                                    data-bs-toggle="tooltip" title="Edit User">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <?php if ($user['user_id'] != 1): // Don't allow deletion of super admin ?>
+                                                <button type="button" class="btn btn-sm btn-outline-danger delete-user-btn"
+                                                        data-user-id="<?php echo $user['user_id']; ?>"
+                                                        data-user-name="<?php echo htmlspecialchars($user['full_name']); ?>"
+                                                        data-bs-toggle="tooltip" title="Delete User">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </form>
+            
+            <!-- Pagination -->
+            <?php if ($totalPages > 1): ?>
+                <nav aria-label="Users pagination" class="mt-4">
+                    <?php echo generatePagination($page, $totalPages, $_GET); ?>
+                </nav>
+            <?php endif; ?>
+        <?php endif; ?>
+    </div>
+</div>
+
+<!-- Add User Modal -->
+<div class="modal fade" id="addUserModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add New User</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="addUserForm" class="needs-validation" novalidate>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">First Name *</label>
+                                <input type="text" class="form-control" name="first_name" required>
+                                <div class="invalid-feedback">Please provide a first name.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Last Name *</label>
+                                <input type="text" class="form-control" name="last_name" required>
+                                <div class="invalid-feedback">Please provide a last name.</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Email Address *</label>
+                                <input type="email" class="form-control" name="email" required>
+                                <div class="invalid-feedback">Please provide a valid email address.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Phone Number</label>
+                                <input type="tel" class="form-control" name="phone">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Role *</label>
+                                <select class="form-select" name="role_id" required>
+                                    <option value="">Select Role</option>
+                                    <?php foreach ($roles as $role): ?>
+                                        <option value="<?php echo $role['role_id']; ?>">
+                                            <?php echo htmlspecialchars($role['role_name']); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="invalid-feedback">Please select a role.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Status</label>
+                                <select class="form-select" name="status">
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Password *</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" name="password" id="addPassword" required>
+                            <button type="button" class="btn btn-outline-secondary toggle-password" data-target="#addPassword">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-primary generate-password-btn" data-target="#addPassword">
+                                <i class="fas fa-key"></i> Generate
+                            </button>
+                        </div>
+                        <div class="invalid-feedback">Please provide a password.</div>
+                        <small class="form-text text-muted">Password should be at least 8 characters long.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save me-2"></i>Create User
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit User Modal -->
+<div class="modal fade" id="editUserModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Edit User</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="editUserForm" class="needs-validation" novalidate>
+                <input type="hidden" name="user_id" id="editUserId">
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">First Name *</label>
+                                <input type="text" class="form-control" name="first_name" id="editFirstName" required>
+                                <div class="invalid-feedback">Please provide a first name.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Last Name *</label>
+                                <input type="text" class="form-control" name="last_name" id="editLastName" required>
+                                <div class="invalid-feedback">Please provide a last name.</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Email Address *</label>
+                                <input type="email" class="form-control" name="email" id="editEmail" required>
+                                <div class="invalid-feedback">Please provide a valid email address.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Phone Number</label>
+                                <input type="tel" class="form-control" name="phone" id="editPhone">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Role *</label>
+                                <select class="form-select" name="role_id" id="editRole" required>
+                                    <option value="">Select Role</option>
+                                    <?php foreach ($roles as $role): ?>
+                                        <option value="<?php echo $role['role_id']; ?>">
+                                            <?php echo htmlspecialchars($role['role_name']); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="invalid-feedback">Please select a role.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Status</label>
+                                <select class="form-select" name="status" id="editStatus">
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">New Password</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" name="password" id="editPassword">
+                            <button type="button" class="btn btn-outline-secondary toggle-password" data-target="#editPassword">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-primary generate-password-btn" data-target="#editPassword">
+                                <i class="fas fa-key"></i> Generate
+                            </button>
+                        </div>
+                        <small class="form-text text-muted">Leave blank to keep current password.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save me-2"></i>Update User
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+$(document).ready(function() {
+    // Select all checkbox functionality
+    $('#selectAll').on('change', function() {
+        $('.user-checkbox').prop('checked', this.checked);
+    });
+    
+    // Individual checkbox change
+    $('.user-checkbox').on('change', function() {
+        const totalCheckboxes = $('.user-checkbox').length;
+        const checkedCheckboxes = $('.user-checkbox:checked').length;
+        
+        $('#selectAll').prop('checked', totalCheckboxes === checkedCheckboxes);
+        $('#selectAll').prop('indeterminate', checkedCheckboxes > 0 && checkedCheckboxes < totalCheckboxes);
+    });
+    
+    // Bulk action form submission
+    $('#bulkActionForm').on('submit', function(e) {
+        e.preventDefault();
+        
+        const action = $('select[name="bulk_action"]').val();
+        const selectedUsers = $('.user-checkbox:checked').length;
+        
+        if (!action) {
+            showToast('Please select an action', 'warning');
+            return;
+        }
+        
+        if (selectedUsers === 0) {
+            showToast('Please select at least one user', 'warning');
+            return;
+        }
+        
+        const actionText = action.charAt(0).toUpperCase() + action.slice(1);
+        showConfirmation(
+            `Are you sure you want to ${action} ${selectedUsers} selected user(s)?`,
+            function() {
+                const formData = new FormData();
+                formData.append('action', 'bulk_action');
+                formData.append('bulk_action', action);
+                
+                $('.user-checkbox:checked').each(function() {
+                    formData.append('user_ids[]', $(this).val());
+                });
+                
+                submitFormData('users.php', formData, function(response) {
+                    if (response.success) {
+                        location.reload();
+                    }
+                });
+            }
+        );
+    });
+    
+    // Toggle user status
+    $('.toggle-status-btn').on('click', function() {
+        const userId = $(this).data('user-id');
+        const currentStatus = $(this).data('current-status');
+        const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
+        
+        showConfirmation(
+            `Are you sure you want to ${newStatus === 'active' ? 'activate' : 'deactivate'} this user?`,
+            function() {
+                const formData = new FormData();
+                formData.append('action', 'toggle_status');
+                formData.append('user_id', userId);
+                formData.append('current_status', currentStatus);
+                
+                submitFormData('users.php', formData, function(response) {
+                    if (response.success) {
+                        location.reload();
+                    }
+                });
+            }
+        );
+    });
+    
+    // Edit user form submission
+    $('#editUserForm').on('submit', function(e) {
+        e.preventDefault();
+        
+        const formData = new FormData(this);
+        formData.append('action', 'edit_user');
+        
+        submitFormData('users.php', formData, function(response) {
+            if (response.success) {
+                $('#editUserModal').modal('hide');
+                location.reload();
+            }
+        });
+    });
+    
+    // Email validation on blur
+    $('input[name="email"]').on('blur', function() {
+        const email = $(this).val();
+        const userId = $('#editUserId').val() || 0;
+        
+        if (email && isValidEmail(email)) {
+            $.ajax({
+                url: 'users.php',
+                type: 'GET',
+                data: {
+                    action: 'check_email',
+                    email: email,
+                    user_id: userId
+                },
+                dataType: 'json',
+                success: function(response) {
+                    if (response.success && response.data.exists) {
+                        showToast('Email already exists', 'warning');
+                    }
+                }
+            });
+        }
+    });
+});
+
+function isValidEmail(email) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email);
+}
+</script>
+
+<?php include '../includes/footer.php'; ?>

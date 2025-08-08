@@ -85,7 +85,7 @@ function authenticateUser($username, $password) {
     $_SESSION['user_id'] = $user['user_id'];
     $_SESSION['username'] = $user['username'];
     $_SESSION['role_id'] = $user['role_id'];
-    $_SESSION['full_name'] = $user['first_name'] . ' ' . $user['last_name'];
+    $_SESSION['full_name'] = ($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '');
     $_SESSION['login_time'] = time();
     
     // Update last login

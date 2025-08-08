@@ -65,7 +65,7 @@ include '../includes/header.php';
                     <i class="fas fa-tachometer-alt me-3"></i>
                     Admin Dashboard
                 </h1>
-                <p class="page-subtitle">Welcome back, <?php echo htmlspecialchars($currentUser['first_name']); ?>!</p>
+                <p class="page-subtitle">Welcome back, <?php echo htmlspecialchars($currentUser['first_name'] ?? 'User'); ?>!</p>
             </div>
             <div class="col-auto">
                 <div class="page-actions">
@@ -184,7 +184,7 @@ include '../includes/header.php';
                                     <div class="activity-content">
                                         <div class="activity-header">
                                             <strong>
-                                                <?php echo $activity['first_name'] ? htmlspecialchars($activity['first_name'] . ' ' . $activity['last_name']) : 'System'; ?>
+                                                <?php echo ($activity['first_name'] ?? '') ? htmlspecialchars(($activity['first_name'] ?? '') . ' ' . ($activity['last_name'] ?? '')) : 'System'; ?>
                                             </strong>
                                             <span class="activity-action"><?php echo ucwords(str_replace('_', ' ', $activity['action'])); ?></span>
                                         </div>
@@ -224,13 +224,13 @@ include '../includes/header.php';
                                             <img src="../uploads/profiles/<?php echo htmlspecialchars($user['profile_picture']); ?>" alt="Profile">
                                         <?php else: ?>
                                             <div class="avatar-placeholder">
-                                                <?php echo strtoupper(substr($user['first_name'], 0, 1) . substr($user['last_name'], 0, 1)); ?>
+                                                <?php echo strtoupper(substr($user['first_name'] ?? '', 0, 1) . substr($user['last_name'] ?? '', 0, 1)); ?>
                                             </div>
                                         <?php endif; ?>
                                     </div>
                                     <div class="user-info">
                                         <div class="user-name">
-                                            <?php echo htmlspecialchars($user['first_name'] . ' ' . $user['last_name']); ?>
+                                            <?php echo htmlspecialchars(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')); ?>
                                         </div>
                                         <div class="user-role">
                                             <?php echo htmlspecialchars($user['role_name']); ?>

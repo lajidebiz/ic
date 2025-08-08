@@ -168,25 +168,25 @@ $logoUrl = getSystemSetting('logo_url', 'assets/images/logo.png');
                             <?php else: ?>
                                 <div class="user-avatar-placeholder">
                                     <?php 
-                                    // Get first letter of surname and first name
-                                    $surname_initial = !empty($currentUser['surname']) ? strtoupper(substr($currentUser['surname'], 0, 1)) : '';
-                                    $firstname_initial = !empty($currentUser['first_name']) ? strtoupper(substr($currentUser['first_name'], 0, 1)) : '';
+                                    // Get first letter of surname and first name with null coalescing
+                                    $surname_initial = !empty($currentUser['surname'] ?? '') ? strtoupper(substr($currentUser['surname'], 0, 1)) : '';
+                                    $firstname_initial = !empty($currentUser['first_name'] ?? '') ? strtoupper(substr($currentUser['first_name'], 0, 1)) : '';
                                     
                                     // If surname exists, show surname + first name initials, otherwise just first name
                                     if ($surname_initial) {
                                         echo $surname_initial . $firstname_initial;
                                     } else {
-                                        echo $firstname_initial;
+                                        echo $firstname_initial ?: 'U'; // Default to 'U' for User if no name available
                                     }
                                     ?>
                                 </div>
                             <?php endif; ?>
-                            <span class="user-name"><?php echo htmlspecialchars($currentUser['first_name']); ?></span>
+                            <span class="user-name"><?php echo htmlspecialchars($currentUser['first_name'] ?? 'User'); ?></span>
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li class="dropdown-header">
-                                <?php echo htmlspecialchars($currentUser['first_name'] . ' ' . $currentUser['last_name']); ?>
-                                <br><small class="text-muted"><?php echo htmlspecialchars($currentUser['role_name']); ?></small>
+                                <?php echo htmlspecialchars(($currentUser['first_name'] ?? '') . ' ' . ($currentUser['last_name'] ?? '')); ?>
+                                <br><small class="text-muted"><?php echo htmlspecialchars($currentUser['role_name'] ?? 'User'); ?></small>
                             </li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="profile.php">

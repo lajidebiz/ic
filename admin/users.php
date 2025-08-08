@@ -364,7 +364,7 @@ function deleteUser() {
         }
         
         // Log audit trail
-        logAuditTrail('user_deleted', 'users', $userId, "User {$user['first_name']} {$user['last_name']} deleted");
+        logAuditTrail('user_deleted', 'users', $userId, "User {$user['first_name'] ?? ''} {$user['last_name'] ?? ''} deleted");
         
         $db->commit();
         
@@ -628,7 +628,7 @@ include '../includes/header.php';
                                                      alt="Profile" class="rounded-circle me-2" width="32" height="32">
                                             <?php else: ?>
                                                 <div class="user-avatar-placeholder me-2">
-                                                    <?php echo strtoupper(substr($user['first_name'], 0, 1)); ?>
+                                                    <?php echo strtoupper(substr($user['first_name'] ?? '', 0, 1)); ?>
                                                 </div>
                                             <?php endif; ?>
                                             <div>

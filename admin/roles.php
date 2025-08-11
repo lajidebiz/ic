@@ -261,37 +261,8 @@ include '../includes/header.php';
 // Role Management JavaScript
 let currentRoleId = null;
 
-// Initialize dropdowns when page loads
-document.addEventListener('DOMContentLoaded', function() {
-    // Force initialize all dropdowns
-    const dropdownElementList = [].slice.call(document.querySelectorAll('.dropdown-toggle'));
-    const dropdownList = dropdownElementList.map(function (dropdownToggleEl) {
-        return new bootstrap.Dropdown(dropdownToggleEl, {
-            boundary: 'viewport',
-            display: 'dynamic'
-        });
-    });
-    
-    // Add click event listeners to dropdown toggles
-    dropdownElementList.forEach(function(dropdown) {
-        dropdown.addEventListener('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            
-            // Close other dropdowns
-            dropdownElementList.forEach(function(otherDropdown) {
-                if (otherDropdown !== dropdown) {
-                    const bsDropdown = bootstrap.Dropdown.getInstance(otherDropdown);
-                    if (bsDropdown) {
-                        bsDropdown.hide();
-                    }
-                }
-            });
-            
-            // Toggle current dropdown
-            const bsDropdown = bootstrap.Dropdown.getInstance(dropdown) || new bootstrap.Dropdown(dropdown);
-            bsDropdown.toggle();
-        });
+
+        }
     });
 });
 
@@ -299,18 +270,57 @@ document.addEventListener('DOMContentLoaded', function() {
  * Edit role function
  */
 function editRole(roleId) {
-    // Find role data from the page
-    const roleCard = document.querySelector(`[onclick*="editRole(${roleId})"]`).closest('.card');
-    const roleName = roleCard.querySelector('.card-title').textContent.trim().replace(/^.*?\s/, '');
-    const roleDescription = roleCard.querySelector('.card-text').textContent.trim();
-    
-    // Populate edit modal
-    document.getElementById('edit_role_id').value = roleId;
-    document.getElementById('edit_role_name').value = roleName;
-    document.getElementById('edit_role_description').value = roleDescription === 'No description provided' ? '' : roleDescription;
-    
-    // Show modal
-    new bootstrap.Modal(document.getElementById('editRoleModal')).show();
+    try {
+        // Find role data from the table row
+        const roleRow = document.querySelector(`[onclick*="editRole(${roleId})"]`).closest('tr');
+        if (!roleRow) {
+            showAlert('error', 'Role data not found');
+            return;
+        }
+        
+        const cells = roleRow.querySelectorAll('td');
+        if (cells.length < 2) {
+            showAlert('error', 'Invalid role data structure');
+            return;
+        }
+        
+        // Extract role name (remove icon)
+        const roleNameCell = cells[0];
+        const roleName = roleNameCell.textContent.trim().replace(/^.*?\s+/, '');
+        
+        // Extract role description
+        const roleDescription = cells[1].textContent.trim();
+        
+        // Validate role data
+        if (!roleName) {
+            showAlert('error', 'Role name is required');
+            return;
+        }
+        
+        // Check if this is a system role that cannot be edited
+        if (roleId <= 3 && roleId == 1) {
+            showAlert('error', 'Super Admin role cannot be modified');
+            return;
+        }
+        
+        // Populate edit modal
+        document.getElementById('edit_role_id').value = roleId;
+        document.getElementById('edit_role_name').value = roleName;
+        document.getElementById('edit_role_description').value = roleDescription === 'No description provided' ? '' : roleDescription;
+        
+        // Add validation to the form
+        const form = document.querySelector('#editRoleModal form');
+        form.onsubmit = function(e) {
+            return validateRoleForm(this, 'edit');
+        };
+        
+        // Show modal
+        new bootstrap.Modal(document.getElementById('editRoleModal')).show();
+        
+    } catch (error) {
+        console.error('Error in editRole:', error);
+        showAlert('error', 'Failed to load role data for editing');
+    }
 }
 
 /**

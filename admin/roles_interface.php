@@ -29,69 +29,74 @@
             <?php endif; ?>
 
             <!-- Roles Overview Cards -->
-            <div class="row mb-4">
-                <?php foreach ($roles as $role): ?>
-                    <div class="col-md-6 col-lg-4 mb-3">
-                        <div class="card h-100 <?= $role['is_active'] ? 'border-success' : 'border-secondary' ?>">
-                            <div class="card-header d-flex justify-content-between align-items-center">
-                                <h5 class="card-title mb-0">
-                                    <i class="fas fa-<?= getRoleIcon($role['role_name']) ?>"></i>
-                                    <?= htmlspecialchars($role['role_name']) ?>
-                                </h5>
-                                <div class="dropdown">
-                                    <button class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                        <i class="fas fa-cog"></i> Setup
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow">
-                                        <li><a class="dropdown-item" href="#" onclick="editRole(<?= $role['role_id'] ?>)">
-                                            <i class="fas fa-edit"></i> Edit Role
-                                        </a></li>
-                                        <li><a class="dropdown-item" href="#" onclick="managePermissions(<?= $role['role_id'] ?>, '<?= htmlspecialchars($role['role_name']) ?>')">
-                                            <i class="fas fa-key"></i> Manage Permissions
-                                        </a></li>
-                                        <?php if ($role['role_id'] > 3): // Only allow status toggle for non-system roles ?>
-                                            <li><hr class="dropdown-divider"></li>
-                                            <li><a class="dropdown-item" href="#" onclick="toggleRoleStatus(<?= $role['role_id'] ?>, <?= $role['is_active'] ? 0 : 1 ?>)">
-                                                <i class="fas fa-<?= $role['is_active'] ? 'ban' : 'check' ?>"></i> 
-                                                <?= $role['is_active'] ? 'Deactivate' : 'Activate' ?>
-                                            </a></li>
-                                        <?php endif; ?>
-                                        <?php if ($role['role_id'] > 3 && $role['user_count'] == 0): // Only allow deletion for non-system roles with no users ?>
-                                            <li><a class="dropdown-item text-danger" href="#" onclick="deleteRole(<?= $role['role_id'] ?>, '<?= htmlspecialchars($role['role_name']) ?>')">
-                                                <i class="fas fa-trash"></i> Delete Role
-                                            </a></li>
-                                        <?php endif; ?>
-                                    </ul>
-                                </div>
-                            </div>
-                            <div class="card-body">
-                                <p class="card-text text-muted">
-                                    <?= htmlspecialchars($role['role_description'] ?: 'No description provided') ?>
-                                </p>
-                                <div class="row text-center">
-                                    <div class="col-6">
-                                        <div class="border-end">
-                                            <h4 class="text-primary mb-0"><?= $role['permission_count'] ?></h4>
-                                            <small class="text-muted">Permissions</small>
-                                        </div>
-                                    </div>
-                                    <div class="col-6">
-                                        <h4 class="text-info mb-0"><?= $role['user_count'] ?></h4>
-                                        <small class="text-muted">Users</small>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="card-footer">
-                                <span class="badge bg-<?= $role['is_active'] ? 'success' : 'secondary' ?>">
-                                    <?= $role['is_active'] ? 'Active' : 'Inactive' ?>
-                                </span>
-                                <?php if ($role['role_id'] <= 3): ?>
-                                    <span class="badge bg-warning">System Role</span>
-                                <?php endif; ?>
-                            </div>
-                        </div>
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Roles Overview</h5>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Description</th>
+                                    <th>Permissions</th>
+                                    <th>Users</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($roles as $role): ?>
+                                    <tr class="<?= $role['is_active'] ? 'table-success' : 'table-secondary' ?>">
+                                        <td>
+                                            <i class="fas fa-<?= getRoleIcon($role['role_name']) ?>"></i>
+                                            <?= htmlspecialchars($role['role_name']) ?>
+                                        </td>
+                                        <td><?= htmlspecialchars($role['role_description'] ?: 'No description provided') ?></td>
+                                        <td class="text-primary">><?= $role['permission_count'] ?></td>
+                                        <td class="text-info">><?= $role['user_count'] ?></td>
+                                        <td>
+                                            <span class="badge bg-<?= $role['is_active'] ? 'success' : 'secondary' ?>">
+                                                <?= $role['is_active'] ? 'Active' : 'Inactive' ?>
+                                            </span>
+                                            <?php if ($role['role_id'] <= 3): ?>
+                                                <span class="badge bg-warning">System Role</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <div class="dropdown">
+                                                <button class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" id="dropdownMenuButton<?= $role['role_id'] ?>">
+                                                    <i class="fas fa-cog"></i> Setup
+                                                </button>
+                                                <ul class="dropdown-menu dropdown-menu-end shadow">
+                                                    <li><a class="dropdown-item" href="#" onclick="editRole(<?= $role['role_id'] ?>)">
+                                                        <i class="fas fa-edit"></i> Edit Role
+                                                    </a></li>
+                                                    <li><a class="dropdown-item" href="#" onclick="managePermissions(<?= $role['role_id'] ?>, '<?= htmlspecialchars($role['role_name']) ?>')">
+                                                        <i class="fas fa-key"></i> Manage Permissions
+                                                    </a></li>
+                                                    <?php if ($role['role_id'] > 3): ?>
+                                                        <li><hr class="dropdown-divider"></li>
+                                                        <li><a class="dropdown-item" href="#" onclick="toggleRoleStatus(<?= $role['role_id'] ?>, <?= $role['is_active'] ? 0 : 1 ?>)">
+                                                            <i class="fas fa-<?= $role['is_active'] ? 'ban' : 'check' ?>"></i>
+                                                            <?= $role['is_active'] ? 'Deactivate' : 'Activate' ?>
+                                                        </a></li>
+                                                    <?php endif; ?>
+                                                    <?php if ($role['role_id'] > 3 && $role['user_count'] == 0): ?>
+                                                        <li><a class="dropdown-item text-danger" href="#" onclick="deleteRole(<?= $role['role_id'] ?>, '<?= htmlspecialchars($role['role_name']) ?>')">
+                                                            <i class="fas fa-trash"></i> Delete Role
+                                                        </a></li>
+                                                    <?php endif; ?>
+                                                </ul>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
                     </div>
-                <?php endforeach; ?>
+                </div>
             </div>
 
             <!-- Permissions Overview -->

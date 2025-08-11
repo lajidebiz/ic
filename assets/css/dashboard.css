@@ -1496,21 +1496,35 @@ body::before {
     border: 1px solid rgba(0,0,0,0.15);
     border-radius: 0.375rem;
     box-shadow: 0 0.5rem 1rem rgba(0,0,0,0.15) !important;
-    z-index: 1050 !important;
+    z-index: 9999 !important;
     min-width: 160px;
-    position: absolute !important;
     background-color: #fff !important;
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-10px);
-    transition: all 0.2s ease;
+    display: none;
+    position: absolute !important;
+    margin: 0.125rem 0 0;
+    padding: 0.5rem 0;
+    list-style: none;
 }
 
 .dropdown-menu.show {
     display: block !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-    transform: translateY(0) !important;
+}
+
+/* Ensure dropdown containers don't clip content */
+.dropdown {
+    position: relative !important;
+}
+
+.card {
+    overflow: visible !important;
+}
+
+.card-header {
+    overflow: visible !important;
+}
+
+.container-fluid {
+    overflow: visible !important;
 }
 
 .dropdown-item {
@@ -1547,7 +1561,7 @@ body::before {
 
 /* Fix z-index issues */
 .card .dropdown-menu {
-    z-index: 1055 !important;
+    z-index: 9999 !important;
 }
 
 /* Ensure dropdown parent positioning */
@@ -1564,12 +1578,9 @@ body::before {
     overflow: visible !important;
 }
 
-/* Force dropdown visibility */
+/* Allow Bootstrap to handle dropdown positioning */
 .dropdown-menu[data-bs-popper] {
-    position: absolute !important;
-    inset: 0px auto auto 0px !important;
-    margin: 0px !important;
-    transform: translate(0px, 38px) !important;
+    z-index: 9999 !important;
 }
 
 /* Responsive dropdown positioning */

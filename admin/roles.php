@@ -143,6 +143,59 @@ function handleRoleAjaxRequest() {
             }
             break;
             
+        case 'delete_role':
+            $roleId = (int)($_POST['role_id'] ?? 0);
+            
+            // Basic validation
+            if ($roleId <= 0) {
+                echo json_encode(['success' => false, 'message' => 'Invalid role ID']);
+                break;
+            }
+            
+            // Prevent deleting system roles (Super Admin, Admin, Guest)
+            if ($roleId <= 3) {
+                echo json_encode(['success' => false, 'message' => 'System roles cannot be deleted']);
+                break;
+            }
+            
+            // Get role data for validation and audit
+            $roleData = $db->selectOne("SELECT * FROM roles WHERE role_id = ?", [$roleId]);
+            if (!$roleData) {
+                echo json_encode(['success' => false, 'message' => 'Role not found']);
+                break;
+            }
+            
+            // Check if role has users assigned
+            $userCount = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE role_id = ?", [$roleId]);
+            if ($userCount && $userCount['count'] > 0) {
+                echo json_encode(['success' => false, 'message' => 'Cannot delete role "' . htmlspecialchars($roleData['role_name']) . '" because it has ' . $userCount['count'] . ' user(s) assigned to it']);
+                break;
+            }
+            
+            try {
+                $db->beginTransaction();
+                
+                // First, remove all permissions associated with this role
+                $db->delete("DELETE FROM role_permissions WHERE role_id = ?", [$roleId]);
+                
+                // Then delete the role itself
+                $result = $db->delete("DELETE FROM roles WHERE role_id = ?", [$roleId]);
+                
+                if ($result) {
+                    $db->commit();
+                    logAuditTrail($_SESSION['user_id'], 'role_deleted', 'roles', $roleId, $roleData, null);
+                    echo json_encode(['success' => true, 'message' => 'Role "' . htmlspecialchars($roleData['role_name']) . '" deleted successfully']);
+                } else {
+                    $db->rollback();
+                    echo json_encode(['success' => false, 'message' => 'Failed to delete role. Please try again.']);
+                }
+            } catch (Exception $e) {
+                $db->rollback();
+                error_log('Role deletion error: ' . $e->getMessage());
+                echo json_encode(['success' => false, 'message' => 'An error occurred while deleting the role. Please try again.']);
+            }
+            break;
+            
         default:
             echo json_encode(['success' => false, 'message' => 'Invalid action']);
     }

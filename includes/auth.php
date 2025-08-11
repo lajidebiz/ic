@@ -85,7 +85,7 @@ function authenticateUser($username, $password) {
     $_SESSION['user_id'] = $user['user_id'];
     $_SESSION['username'] = $user['username'];
     $_SESSION['role_id'] = $user['role_id'];
-    $_SESSION['full_name'] = ($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '');
+    $_SESSION['full_name'] = (isset($user['surname']) ? $user['surname'] : '') . ' ' . (isset($user['other_name']) ? $user['other_name'] : '');
     $_SESSION['login_time'] = time();
     
     // Update last login
@@ -154,8 +154,8 @@ function registerUser($userData) {
     $passwordHash = password_hash($userData['password'], PASSWORD_DEFAULT);
     
     // Insert user
-    $sql = "INSERT INTO users (username, email, password_hash, first_name, last_name, phone, role_id) 
-            VALUES (?, ?, ?, ?, ?, ?, ?)";
+    $sql = "INSERT INTO users (username, email, password_hash, surname, other_name, phone, role_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)";
     
     $userId = $db->insert($sql, [
         $userData['username'],
@@ -163,8 +163,8 @@ function registerUser($userData) {
         $passwordHash,
         $userData['first_name'],
         $userData['last_name'],
-        $userData['phone'] ?? null,
-        $userData['role_id'] ?? 3 // Default to guest role
+        isset($userData['phone']) ? $userData['phone'] : null,
+        isset($userData['role_id']) ? $userData['role_id'] : 3 // Default to guest role
     ]);
     
     if ($userId) {
@@ -185,7 +185,7 @@ function updateUserProfile($userId, $userData) {
     // Get current user data for audit
     $currentUser = $db->selectOne("SELECT * FROM users WHERE user_id = ?", [$userId]);
     
-    $sql = "UPDATE users SET first_name = ?, last_name = ?, email = ?, phone = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?";
+    $sql = "UPDATE users SET surname = ?, other_name = ?, email = ?, phone = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?";
     
     $result = $db->update($sql, [
         $userData['first_name'],
@@ -197,7 +197,7 @@ function updateUserProfile($userId, $userData) {
     
     if ($result) {
         // Log audit trail
-        logAuditTrail($_SESSION['user_id'] ?? null, 'profile_update', 'users', $userId, $currentUser, $userData);
+        logAuditTrail(isset($_SESSION['user_id']) ? $_SESSION['user_id'] : null, 'profile_update', 'users', $userId, $currentUser, $userData);
         return ['success' => true, 'message' => 'Profile updated successfully'];
     }
     
@@ -225,7 +225,7 @@ function changePassword($userId, $currentPassword, $newPassword) {
     
     if ($result) {
         // Log audit trail
-        logAuditTrail($_SESSION['user_id'] ?? null, 'password_change', 'users', $userId);
+        logAuditTrail(isset($_SESSION['user_id']) ? $_SESSION['user_id'] : null, 'password_change', 'users', $userId);
         return ['success' => true, 'message' => 'Password changed successfully'];
     }
     
@@ -239,7 +239,7 @@ function logLoginAttempt($userId, $ipAddress, $status, $notes = null) {
     global $db;
     
     $sql = "INSERT INTO login_history (user_id, ip_address, user_agent, login_status) VALUES (?, ?, ?, ?)";
-    $db->insert($sql, [$userId, $ipAddress, $_SERVER['HTTP_USER_AGENT'] ?? '', $status]);
+    $db->insert($sql, [$userId, $ipAddress, isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : '', $status]);
 }
 
 /**
@@ -258,8 +258,8 @@ function logAuditTrail($userId, $action, $tableName, $recordId, $oldValues = nul
         $recordId,
         $oldValues ? json_encode($oldValues) : null,
         $newValues ? json_encode($newValues) : null,
-        $_SERVER['REMOTE_ADDR'] ?? '',
-        $_SERVER['HTTP_USER_AGENT'] ?? ''
+        isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '',
+        isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : ''
     ]);
 }
 

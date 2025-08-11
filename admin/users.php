@@ -3,10 +3,17 @@ define('INCLUDED_FROM_PAGE', true);
 require_once '../config/database.php';
 require_once '../includes/auth.php';
 require_once '../includes/functions.php';
+require_once '../includes/middleware.php';
 
 // Check if user is logged in and has permission
 requireLogin();
 requirePermission('user_management');
+
+// Apply security headers and CSRF protection
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrfMiddleware();
+    rateLimitMiddleware('user_management', 20, 300); // 20 attempts per 5 minutes
+}
 
 $db = new Database();
 $currentUser = getCurrentUser();
@@ -38,7 +45,7 @@ $whereConditions = [];
 $params = [];
 
 if (!empty($search)) {
-    $whereConditions[] = "(u.first_name LIKE ? OR u.last_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)";
+    $whereConditions[] = "(u.surname LIKE ? OR u.other_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)";
     $searchTerm = "%{$search}%";
     $params = array_merge($params, [$searchTerm, $searchTerm, $searchTerm, $searchTerm]);
 }
@@ -63,7 +70,7 @@ $totalPages = ceil($totalUsers / $limit);
 // Get users
 $usersQuery = "
     SELECT u.*, r.role_name, r.role_color,
-           CONCAT(u.first_name, ' ', u.last_name) as full_name,
+           CONCAT(u.surname, ' ', u.other_name) as full_name,
            DATE_FORMAT(u.created_at, '%M %d, %Y') as formatted_date
     FROM users u 
     LEFT JOIN roles r ON u.role_id = r.role_id 
@@ -88,7 +95,7 @@ $stats = [
 function handleAjaxRequest() {
     global $db;
     
-    $action = $_REQUEST['action'] ?? '';
+    $action = isset($_REQUEST['action']) ? $_REQUEST['action'] : '';
     
     switch ($action) {
         case 'get_user':
@@ -106,8 +113,8 @@ function handleAjaxRequest() {
             break;
             
         case 'check_email':
-            $email = $_GET['email'] ?? '';
-            $userId = (int)($_GET['user_id'] ?? 0);
+            $email = isset($_GET['email']) ? $_GET['email'] : '';
+            $userId = (int)(isset($_GET['user_id']) ? $_GET['user_id'] : 0);
             
             $query = "SELECT COUNT(*) as count FROM users WHERE email = ?";
             $params = [$email];
@@ -148,7 +155,7 @@ function handleAjaxRequest() {
 function handlePostRequest() {
     global $db;
     
-    $action = $_POST['action'] ?? '';
+    $action = isset($_POST['action']) ? $_POST['action'] : '';
     
     switch ($action) {
         case 'add_user':
@@ -175,12 +182,12 @@ function addUser() {
     try {
         // Validate input
         $firstName = sanitizeInput($_POST['first_name']);
-        $lastName = sanitizeInput($_POST['last_name']);
+    $lastName = sanitizeInput($_POST['last_name']);
         $email = sanitizeInput($_POST['email']);
-        $phone = sanitizeInput($_POST['phone'] ?? '');
+        $phone = sanitizeInput(isset($_POST['phone']) ? $_POST['phone'] : '');
         $roleId = (int)$_POST['role_id'];
         $password = $_POST['password'];
-        $status = $_POST['status'] ?? 'active';
+        $status = isset($_POST['status']) ? $_POST['status'] : 'active';
         
         // Validation
         if (empty($firstName) || empty($lastName) || empty($email) || empty($password)) {
@@ -210,8 +217,8 @@ function addUser() {
         
         // Insert user
         $userData = [
-            'first_name' => $firstName,
-            'last_name' => $lastName,
+            'surname' => $firstName,
+        'other_name' => $lastName,
             'email' => $email,
             'phone' => $phone,
             'password_hash' => $hashedPassword,
@@ -259,9 +266,9 @@ function editUser() {
         $firstName = sanitizeInput($_POST['first_name']);
         $lastName = sanitizeInput($_POST['last_name']);
         $email = sanitizeInput($_POST['email']);
-        $phone = sanitizeInput($_POST['phone'] ?? '');
+        $phone = sanitizeInput(isset($_POST['phone']) ? $_POST['phone'] : '');
         $roleId = (int)$_POST['role_id'];
-        $status = $_POST['status'] ?? 'active';
+        $status = isset($_POST['status']) ? $_POST['status'] : 'active';
         
         // Validation
         if (empty($firstName) || empty($lastName) || empty($email)) {
@@ -285,8 +292,8 @@ function editUser() {
         
         // Update user data
         $userData = [
-            'first_name' => $firstName,
-            'last_name' => $lastName,
+            'surname' => $firstName,
+            'other_name' => $lastName,
             'email' => $email,
             'phone' => $phone,
             'role_id' => $roleId,
@@ -335,7 +342,7 @@ function deleteUser() {
         $userId = (int)$_POST['user_id'];
         
         // Get user info before deletion
-        $user = $db->selectOne("SELECT first_name, last_name FROM users WHERE user_id = ?", [$userId]);
+        $user = $db->selectOne("SELECT surname, other_name FROM users WHERE user_id = ?", [$userId]);
         
         if (!$user) {
             throw new Exception('User not found');
@@ -364,7 +371,7 @@ function deleteUser() {
         }
         
         // Log audit trail
-        logAuditTrail('user_deleted', 'users', $userId, "User {$user['first_name'] ?? ''} {$user['last_name'] ?? ''} deleted");
+        logAuditTrail('user_deleted', 'users', $userId, "User " . (isset($user['surname']) ? $user['surname'] : '') . " " . (isset($user['other_name']) ? $user['other_name'] : '') . " deleted");
         
         $db->commit();
         
@@ -391,7 +398,7 @@ function handleBulkAction() {
     
     try {
         $action = $_POST['bulk_action'];
-        $userIds = $_POST['user_ids'] ?? [];
+        $userIds = isset($_POST['user_ids']) ? $_POST['user_ids'] : [];
         
         if (empty($userIds)) {
             throw new Exception('No users selected');
@@ -628,7 +635,7 @@ include '../includes/header.php';
                                                      alt="Profile" class="rounded-circle me-2" width="32" height="32">
                                             <?php else: ?>
                                                 <div class="user-avatar-placeholder me-2">
-                                                    <?php echo strtoupper(substr($user['first_name'] ?? '', 0, 1)); ?>
+                                                    <?php echo strtoupper(substr(isset($user['surname']) ? $user['surname'] : '', 0, 1)); ?>
                                                 </div>
                                             <?php endif; ?>
                                             <div>

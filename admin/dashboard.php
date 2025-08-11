@@ -8,10 +8,14 @@ session_start();
 require_once '../config/database.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
+require_once '../includes/middleware.php';
 
 // Require login and admin permission
 requireLogin();
 requirePermission('user_management');
+
+// Apply rate limiting for dashboard access
+rateLimitMiddleware('dashboard_access', 100, 300); // 100 requests per 5 minutes
 
 $currentUser = getCurrentUser();
 $pageTitle = 'Admin Dashboard';
@@ -37,7 +41,7 @@ $stats['active_sessions'] = $result['count'];
 
 // Get recent activities
 $recentActivities = $db->select(
-    "SELECT al.*, u.first_name, u.last_name 
+    "SELECT al.*, u.surname, u.other_name 
      FROM audit_logs al 
      LEFT JOIN users u ON al.user_id = u.user_id 
      ORDER BY al.created_at DESC 
@@ -65,7 +69,7 @@ include '../includes/header.php';
                     <i class="fas fa-tachometer-alt me-3"></i>
                     Admin Dashboard
                 </h1>
-                <p class="page-subtitle">Welcome back, <?php echo htmlspecialchars($currentUser['first_name'] ?? 'User'); ?>!</p>
+                <p class="page-subtitle">Welcome back, <?php echo htmlspecialchars(isset($currentUser['surname']) ? $currentUser['surname'] : 'User'); ?>!</p>
             </div>
             <div class="col-auto">
                 <div class="page-actions">
@@ -184,7 +188,7 @@ include '../includes/header.php';
                                     <div class="activity-content">
                                         <div class="activity-header">
                                             <strong>
-                                                <?php echo ($activity['first_name'] ?? '') ? htmlspecialchars(($activity['first_name'] ?? '') . ' ' . ($activity['last_name'] ?? '')) : 'System'; ?>
+                                                <?php echo (isset($activity['surname']) ? $activity['surname'] : '') ? htmlspecialchars((isset($activity['surname']) ? $activity['surname'] : '') . ' ' . (isset($activity['other_name']) ? $activity['other_name'] : '')) : 'System'; ?>
                                             </strong>
                                             <span class="activity-action"><?php echo ucwords(str_replace('_', ' ', $activity['action'])); ?></span>
                                         </div>
@@ -224,13 +228,13 @@ include '../includes/header.php';
                                             <img src="../uploads/profiles/<?php echo htmlspecialchars($user['profile_picture']); ?>" alt="Profile">
                                         <?php else: ?>
                                             <div class="avatar-placeholder">
-                                                <?php echo strtoupper(substr($user['first_name'] ?? '', 0, 1) . substr($user['last_name'] ?? '', 0, 1)); ?>
+                                                <?php echo strtoupper(substr(isset($user['surname']) ? $user['surname'] : '', 0, 1) . substr(isset($user['other_name']) ? $user['other_name'] : '', 0, 1)); ?>
                                             </div>
                                         <?php endif; ?>
                                     </div>
                                     <div class="user-info">
                                         <div class="user-name">
-                                            <?php echo htmlspecialchars(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')); ?>
+                                            <?php echo htmlspecialchars((isset($user['surname']) ? $user['surname'] : '') . ' ' . (isset($user['other_name']) ? $user['other_name'] : '')); ?>
                                         </div>
                                         <div class="user-role">
                                             <?php echo htmlspecialchars($user['role_name']); ?>

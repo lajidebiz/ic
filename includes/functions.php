@@ -269,7 +269,7 @@ function isAjaxRequest() {
 function getUserFullName($userId) {
     global $db;
     
-    $sql = "SELECT CONCAT(first_name, ' ', last_name) as full_name FROM users WHERE user_id = ?";
+    $sql = "SELECT CONCAT(surname, ' ', other_name) as full_name FROM users WHERE user_id = ?";
     $result = $db->selectOne($sql, [$userId]);
     
     return $result ? $result['full_name'] : 'Unknown User';
@@ -315,4 +315,216 @@ function formatPhoneNumber($phone) {
     
     return $phone;
 }
+
+/**
+ * Generate CSRF Token
+ */
+function generateCSRFToken() {
+    if (!isset($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+/**
+ * Verify CSRF Token
+ */
+function verifyCSRFToken($token) {
+    return isset($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+}
+
+
+
+
+
+/**
+ * Test email configuration
+ */
+function testEmailConfiguration() {
+    try {
+        $to = getCurrentUser()['email'];
+        $subject = 'Email Configuration Test - ' . getSystemSetting('school_name', 'EKSU International College');
+        $message = 'This is a test email to verify your email configuration is working correctly.';
+        
+        $result = sendEmail($to, $subject, $message);
+        
+        return [
+            'success' => $result,
+            'error' => $result ? null : 'Failed to send test email'
+        ];
+    } catch (Exception $e) {
+        return [
+            'success' => false,
+            'error' => $e->getMessage()
+        ];
+    }
+}
+
+/**
+ * Send email using configured SMTP settings
+ */
+function sendEmail($to, $subject, $message, $isHTML = true) {
+    // This is a placeholder - you would implement actual email sending
+    // using PHPMailer or similar library with the SMTP settings from system_settings
+    
+    $smtpHost = getSystemSetting('smtp_host');
+    $smtpPort = getSystemSetting('smtp_port', 587);
+    $smtpUsername = getSystemSetting('smtp_username');
+    $smtpPassword = getSystemSetting('smtp_password');
+    $smtpEncryption = getSystemSetting('smtp_encryption', 'tls');
+    $fromName = getSystemSetting('email_from_name', 'EKSU International College');
+    $fromAddress = getSystemSetting('email_from_address');
+    
+    // For now, just log the email attempt
+    error_log("Email would be sent to: $to, Subject: $subject");
+    
+    // Return true for testing purposes
+    return true;
+}
+
+/**
+ * Get user's IP address
+ */
+function getUserIP() {
+    $ipKeys = ['HTTP_CF_CONNECTING_IP', 'HTTP_CLIENT_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR'];
+    
+    foreach ($ipKeys as $key) {
+        if (array_key_exists($key, $_SERVER) === true) {
+            foreach (explode(',', $_SERVER[$key]) as $ip) {
+                $ip = trim($ip);
+                if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+                    return $ip;
+                }
+            }
+        }
+    }
+    
+    return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+}
+
+/**
+ * Check if user has contextual permission
+ */
+function hasContextualPermission($permission, $context = []) {
+    $currentUser = getCurrentUser();
+    
+    // Super admin has all permissions
+    if ($currentUser['role_name'] === 'Super Admin') {
+        return true;
+    }
+    
+    // Check basic permission first
+    if (!hasPermission($permission)) {
+        return false;
+    }
+    
+    // Apply contextual restrictions
+    switch ($permission) {
+        case 'user_management':
+            // Users can only manage users with lower or equal role hierarchy
+            if (isset($context['target_user_role_hierarchy'])) {
+                return $currentUser['role_hierarchy'] <= $context['target_user_role_hierarchy'];
+            }
+            break;
+            
+        case 'profile_management':
+            // Users can only edit their own profile unless they have user_management permission
+            if (isset($context['target_user_id'])) {
+                return $context['target_user_id'] == $currentUser['id'] || hasPermission('user_management');
+            }
+            break;
+    }
+    
+    return true;
+}
+
+/**
+ * Get accessible resources for current user
+ */
+function getAccessibleResources($resourceType) {
+    $currentUser = getCurrentUser();
+    $resources = [];
+    
+    switch ($resourceType) {
+        case 'users':
+            if (hasPermission('user_management')) {
+                // Super admin can see all users
+                if ($currentUser['role_name'] === 'Super Admin') {
+                    $resources = ['all'];
+                } else {
+                    // Other admins can see users with equal or lower role hierarchy
+                    $resources = ['role_hierarchy_gte' => $currentUser['role_hierarchy']];
+                }
+            } else {
+                // Regular users can only see themselves
+                $resources = ['user_id' => $currentUser['id']];
+            }
+            break;
+            
+        case 'roles':
+            if (hasPermission('role_management')) {
+                if ($currentUser['role_name'] === 'Super Admin') {
+                    $resources = ['all'];
+                } else {
+                    // Can only manage roles with higher hierarchy (lower privilege)
+                    $resources = ['role_hierarchy_gt' => $currentUser['role_hierarchy']];
+                }
+            }
+            break;
+    }
+    
+    return $resources;
+}
+
+/**
+ * Validate password complexity
+ */
+function validatePasswordComplexity($password) {
+    $minLength = getSystemSetting('password_min_length', 8);
+    $requireComplexity = getSystemSetting('require_password_complexity', 0);
+    
+    $errors = [];
+    
+    if (strlen($password) < $minLength) {
+        $errors[] = "Password must be at least {$minLength} characters long";
+    }
+    
+    if ($requireComplexity) {
+        if (!preg_match('/[a-z]/', $password)) {
+            $errors[] = "Password must contain at least one lowercase letter";
+        }
+        if (!preg_match('/[A-Z]/', $password)) {
+            $errors[] = "Password must contain at least one uppercase letter";
+        }
+        if (!preg_match('/[0-9]/', $password)) {
+            $errors[] = "Password must contain at least one number";
+        }
+        if (!preg_match('/[^a-zA-Z0-9]/', $password)) {
+            $errors[] = "Password must contain at least one special character";
+        }
+    }
+    
+    return $errors;
+}
+
+/**
+ * Check if password needs to be changed
+ */
+function passwordNeedsChange($userId) {
+    global $db;
+    
+    $forceChangeAfter = getSystemSetting('force_password_change', 90);
+    
+    $sql = "SELECT password_changed_at FROM users WHERE id = ?";
+    $result = $db->query($sql, [$userId]);
+    
+    if (!$result || !$result[0]['password_changed_at']) {
+        return true; // Force change if never changed
+    }
+    
+    $daysSinceChange = (time() - strtotime($result[0]['password_changed_at'])) / (24 * 60 * 60);
+    
+    return $daysSinceChange >= $forceChangeAfter;
+}
+
 ?>

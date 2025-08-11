@@ -89,7 +89,7 @@ CREATE TABLE users (
 );
 
 -- Create default super admin user (password: admin123)
-INSERT INTO users (username, email, password_hash, first_name, last_name, role_id, is_active, email_verified) VALUES
+INSERT INTO users (username, email, password_hash, surname, other_name, role_id, is_active, email_verified) VALUES
 ('admin', 'admin@eksu.edu.ng', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'System', 'Administrator', 1, TRUE, TRUE);
 
 -- Login history table

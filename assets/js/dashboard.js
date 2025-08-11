@@ -197,13 +197,20 @@ function initializeFormHandlers() {
         const targetInput = $(this).data('target');
         $(targetInput).val(password);
         
-        // Show password temporarily
+        // Show password temporarily and update toggle button state
         const passwordField = $(targetInput);
+        const toggleButton = $(`.toggle-password[data-target="${targetInput}"]`);
+        const toggleIcon = toggleButton.find('i');
         const originalType = passwordField.attr('type');
+        
+        // Show password and update icon
         passwordField.attr('type', 'text');
+        toggleIcon.removeClass('fa-eye').addClass('fa-eye-slash');
         
         setTimeout(function() {
-            passwordField.attr('type', originalType);
+            // Hide password and reset icon
+            passwordField.attr('type', 'password');
+            toggleIcon.removeClass('fa-eye-slash').addClass('fa-eye');
         }, 3000);
         
         showToast('Password generated successfully', 'success');
@@ -329,8 +336,8 @@ function loadUserData(userId) {
 // Populate edit form with user data
 function populateEditForm(userData) {
     $('#editUserId').val(userData.user_id);
-    $('#editFirstName').val(userData.first_name);
-    $('#editLastName').val(userData.last_name);
+    $('#editFirstName').val(userData.surname);
+        $('#editLastName').val(userData.other_name);
     $('#editEmail').val(userData.email);
     $('#editPhone').val(userData.phone);
     $('#editRole').val(userData.role_id);

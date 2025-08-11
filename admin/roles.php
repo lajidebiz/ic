@@ -149,6 +149,40 @@ function handleRoleAjaxRequest() {
 }
 
 /**
+ * Validate role data
+ */
+function validateRoleData($roleName, $roleDescription) {
+    $errors = [];
+    
+    // Validate role name
+    if (empty($roleName)) {
+        $errors[] = 'Role name is required';
+    } elseif (strlen($roleName) < 2) {
+        $errors[] = 'Role name must be at least 2 characters long';
+    } elseif (strlen($roleName) > 50) {
+        $errors[] = 'Role name must not exceed 50 characters';
+    } elseif (!preg_match('/^[a-zA-Z0-9\s\-_]+$/', $roleName)) {
+        $errors[] = 'Role name can only contain letters, numbers, spaces, hyphens, and underscores';
+    }
+    
+    // Validate role description
+    if (strlen($roleDescription) > 255) {
+        $errors[] = 'Role description must not exceed 255 characters';
+    }
+    
+    // Check for reserved role names
+    $reservedNames = ['admin', 'administrator', 'root', 'system', 'guest', 'user'];
+    if (in_array(strtolower($roleName), $reservedNames)) {
+        $errors[] = 'This role name is reserved and cannot be used';
+    }
+    
+    return [
+        'valid' => empty($errors),
+        'message' => empty($errors) ? '' : implode('. ', $errors)
+    ];
+}
+
+/**
  * Handle POST requests for role management
  */
 function handleRolePostRequest() {
@@ -161,28 +195,43 @@ function handleRolePostRequest() {
             $roleName = trim($_POST['role_name'] ?? '');
             $roleDescription = trim($_POST['role_description'] ?? '');
             
-            if (empty($roleName)) {
-                $_SESSION['error'] = 'Role name is required';
+            // Comprehensive validation
+            $validation = validateRoleData($roleName, $roleDescription);
+            if (!$validation['valid']) {
+                $_SESSION['error'] = $validation['message'];
                 break;
             }
             
-            // Check if role name already exists
-            $existing = $db->selectOne("SELECT role_id FROM roles WHERE role_name = ?", [$roleName]);
+            // Check if role name already exists (case-insensitive)
+            $existing = $db->selectOne("SELECT role_id FROM roles WHERE LOWER(role_name) = LOWER(?)", [$roleName]);
             if ($existing) {
-                $_SESSION['error'] = 'Role name already exists';
+                $_SESSION['error'] = 'A role with this name already exists';
                 break;
             }
             
-            $roleId = $db->insert(
-                "INSERT INTO roles (role_name, role_description) VALUES (?, ?)",
-                [$roleName, $roleDescription]
-            );
-            
-            if ($roleId) {
-                logAuditTrail($_SESSION['user_id'], 'role_created', 'roles', $roleId, null, ['role_name' => $roleName, 'role_description' => $roleDescription]);
-                $_SESSION['success'] = 'Role created successfully';
-            } else {
-                $_SESSION['error'] = 'Failed to create role';
+            try {
+                $db->beginTransaction();
+                
+                $roleId = $db->insert(
+                    "INSERT INTO roles (role_name, role_description, created_at) VALUES (?, ?, NOW())",
+                    [$roleName, $roleDescription]
+                );
+                
+                if ($roleId) {
+                    $db->commit();
+                    logAuditTrail($_SESSION['user_id'], 'role_created', 'roles', $roleId, null, [
+                        'role_name' => $roleName, 
+                        'role_description' => $roleDescription
+                    ]);
+                    $_SESSION['success'] = 'Role "' . htmlspecialchars($roleName) . '" created successfully';
+                } else {
+                    $db->rollback();
+                    $_SESSION['error'] = 'Failed to create role. Please try again.';
+                }
+            } catch (Exception $e) {
+                $db->rollback();
+                error_log('Role creation error: ' . $e->getMessage());
+                $_SESSION['error'] = 'An error occurred while creating the role. Please try again.';
             }
             break;
             
@@ -191,58 +240,118 @@ function handleRolePostRequest() {
             $roleName = trim($_POST['role_name'] ?? '');
             $roleDescription = trim($_POST['role_description'] ?? '');
             
-            if ($roleId <= 0 || empty($roleName)) {
-                $_SESSION['error'] = 'Invalid role data';
+            // Basic validation
+            if ($roleId <= 0) {
+                $_SESSION['error'] = 'Invalid role ID';
                 break;
             }
             
-            // Prevent modifying Super Admin role name
+            // Comprehensive validation
+            $validation = validateRoleData($roleName, $roleDescription);
+            if (!$validation['valid']) {
+                $_SESSION['error'] = $validation['message'];
+                break;
+            }
+            
+            // Prevent modifying Super Admin role
             if ($roleId == 1) {
-                $_SESSION['error'] = 'Cannot modify Super Admin role';
+                $_SESSION['error'] = 'Super Admin role cannot be modified';
                 break;
             }
             
-            // Get current role data for audit
+            // Get current role data for audit and validation
             $currentRole = $db->selectOne("SELECT * FROM roles WHERE role_id = ?", [$roleId]);
+            if (!$currentRole) {
+                $_SESSION['error'] = 'Role not found';
+                break;
+            }
             
-            $result = $db->update(
-                "UPDATE roles SET role_name = ?, role_description = ? WHERE role_id = ?",
-                [$roleName, $roleDescription, $roleId]
+            // Check if role name already exists (excluding current role, case-insensitive)
+            $existing = $db->selectOne(
+                "SELECT role_id FROM roles WHERE LOWER(role_name) = LOWER(?) AND role_id != ?", 
+                [$roleName, $roleId]
             );
+            if ($existing) {
+                $_SESSION['error'] = 'A role with this name already exists';
+                break;
+            }
             
-            if ($result) {
-                logAuditTrail($_SESSION['user_id'], 'role_updated', 'roles', $roleId, $currentRole, ['role_name' => $roleName, 'role_description' => $roleDescription]);
-                $_SESSION['success'] = 'Role updated successfully';
-            } else {
-                $_SESSION['error'] = 'Failed to update role';
+            try {
+                $db->beginTransaction();
+                
+                $result = $db->update(
+                    "UPDATE roles SET role_name = ?, role_description = ?, updated_at = NOW() WHERE role_id = ?",
+                    [$roleName, $roleDescription, $roleId]
+                );
+                
+                if ($result) {
+                    $db->commit();
+                    logAuditTrail($_SESSION['user_id'], 'role_updated', 'roles', $roleId, $currentRole, [
+                        'role_name' => $roleName, 
+                        'role_description' => $roleDescription
+                    ]);
+                    $_SESSION['success'] = 'Role "' . htmlspecialchars($roleName) . '" updated successfully';
+                } else {
+                    $db->rollback();
+                    $_SESSION['error'] = 'No changes were made to the role';
+                }
+            } catch (Exception $e) {
+                $db->rollback();
+                error_log('Role update error: ' . $e->getMessage());
+                $_SESSION['error'] = 'An error occurred while updating the role. Please try again.';
             }
             break;
             
         case 'delete_role':
             $roleId = (int)($_POST['role_id'] ?? 0);
             
-            if ($roleId <= 0 || $roleId <= 3) { // Prevent deleting system roles (Super Admin, Admin, Guest)
-                $_SESSION['error'] = 'Cannot delete system roles';
+            // Basic validation
+            if ($roleId <= 0) {
+                $_SESSION['error'] = 'Invalid role ID';
                 break;
             }
             
-            // Check if role has users
-            $userCount = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE role_id = ?", [$roleId]);
-            if ($userCount['count'] > 0) {
-                $_SESSION['error'] = 'Cannot delete role with assigned users';
+            // Prevent deleting system roles (Super Admin, Admin, Guest)
+            if ($roleId <= 3) {
+                $_SESSION['error'] = 'System roles cannot be deleted';
                 break;
             }
             
-            // Get role data for audit
+            // Get role data for validation and audit
             $roleData = $db->selectOne("SELECT * FROM roles WHERE role_id = ?", [$roleId]);
+            if (!$roleData) {
+                $_SESSION['error'] = 'Role not found';
+                break;
+            }
             
-            $result = $db->delete("DELETE FROM roles WHERE role_id = ?", [$roleId]);
+            // Check if role has users assigned
+            $userCount = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE role_id = ?", [$roleId]);
+            if ($userCount && $userCount['count'] > 0) {
+                $_SESSION['error'] = 'Cannot delete role "' . htmlspecialchars($roleData['role_name']) . '" because it has ' . $userCount['count'] . ' user(s) assigned to it';
+                break;
+            }
             
-            if ($result) {
-                logAuditTrail($_SESSION['user_id'], 'role_deleted', 'roles', $roleId, $roleData, null);
-                $_SESSION['success'] = 'Role deleted successfully';
-            } else {
-                $_SESSION['error'] = 'Failed to delete role';
+            try {
+                $db->beginTransaction();
+                
+                // First, remove all permissions associated with this role
+                $db->delete("DELETE FROM role_permissions WHERE role_id = ?", [$roleId]);
+                
+                // Then delete the role itself
+                $result = $db->delete("DELETE FROM roles WHERE role_id = ?", [$roleId]);
+                
+                if ($result) {
+                    $db->commit();
+                    logAuditTrail($_SESSION['user_id'], 'role_deleted', 'roles', $roleId, $roleData, null);
+                    $_SESSION['success'] = 'Role "' . htmlspecialchars($roleData['role_name']) . '" deleted successfully';
+                } else {
+                    $db->rollback();
+                    $_SESSION['error'] = 'Failed to delete role. Please try again.';
+                }
+            } catch (Exception $e) {
+                $db->rollback();
+                error_log('Role deletion error: ' . $e->getMessage());
+                $_SESSION['error'] = 'An error occurred while deleting the role. Please try again.';
             }
             break;
     }
@@ -261,8 +370,85 @@ include '../includes/header.php';
 // Role Management JavaScript
 let currentRoleId = null;
 
-
-        }
+// Initialize form validation when page loads
+$(document).ready(function() {
+    // Add form validation to create role form
+    const createForm = document.querySelector('#createRoleModal form');
+    if (createForm) {
+        createForm.addEventListener('submit', function(e) {
+            if (!validateRoleForm(this, 'create')) {
+                e.preventDefault();
+                return false;
+            }
+        });
+    }
+    
+    // Add form validation to edit role form
+    const editForm = document.querySelector('#editRoleModal form');
+    if (editForm) {
+        editForm.addEventListener('submit', function(e) {
+            if (!validateRoleForm(this, 'edit')) {
+                e.preventDefault();
+                return false;
+            }
+        });
+    }
+    
+    // Add real-time validation for role name fields
+    const roleNameFields = document.querySelectorAll('input[name="role_name"]');
+    roleNameFields.forEach(field => {
+        field.addEventListener('input', function() {
+            // Clear previous validation state
+            this.classList.remove('is-invalid', 'is-valid');
+            const feedback = this.parentNode.querySelector('.invalid-feedback');
+            if (feedback) feedback.remove();
+            
+            // Validate on input
+            const value = this.value.trim();
+            if (value.length > 0) {
+                if (value.length < 2) {
+                    showFieldError(this, 'Role name must be at least 2 characters');
+                } else if (value.length > 50) {
+                    showFieldError(this, 'Role name must not exceed 50 characters');
+                } else if (!/^[a-zA-Z0-9\s\-_]+$/.test(value)) {
+                    showFieldError(this, 'Role name can only contain letters, numbers, spaces, hyphens, and underscores');
+                } else {
+                    this.classList.add('is-valid');
+                }
+            }
+        });
+    });
+    
+    // Add character counter for description fields
+    const descriptionFields = document.querySelectorAll('textarea[name="role_description"]');
+    descriptionFields.forEach(field => {
+        const maxLength = 255;
+        
+        // Create character counter
+        const counter = document.createElement('small');
+        counter.className = 'form-text text-muted';
+        counter.textContent = `0/${maxLength} characters`;
+        field.parentNode.appendChild(counter);
+        
+        field.addEventListener('input', function() {
+            const length = this.value.length;
+            counter.textContent = `${length}/${maxLength} characters`;
+            
+            // Clear previous validation state
+            this.classList.remove('is-invalid', 'is-valid');
+            const feedback = this.parentNode.querySelector('.invalid-feedback');
+            if (feedback) feedback.remove();
+            
+            if (length > maxLength) {
+                showFieldError(this, 'Description must not exceed 255 characters');
+                counter.className = 'form-text text-danger';
+            } else {
+                counter.className = 'form-text text-muted';
+                if (length > 0) {
+                    this.classList.add('is-valid');
+                }
+            }
+        });
     });
 });
 
@@ -324,39 +510,122 @@ function editRole(roleId) {
 }
 
 /**
+ * Form validation function
+ */
+function validateRoleForm(form, type) {
+    const roleName = form.querySelector('[name="role_name"]').value.trim();
+    const roleDescription = form.querySelector('[name="role_description"]').value.trim();
+    
+    // Clear previous errors
+    form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+    form.querySelectorAll('.invalid-feedback').forEach(el => el.remove());
+    
+    let isValid = true;
+    
+    // Validate role name
+    if (!roleName) {
+        showFieldError(form.querySelector('[name="role_name"]'), 'Role name is required');
+        isValid = false;
+    } else if (roleName.length < 2) {
+        showFieldError(form.querySelector('[name="role_name"]'), 'Role name must be at least 2 characters');
+        isValid = false;
+    } else if (roleName.length > 50) {
+        showFieldError(form.querySelector('[name="role_name"]'), 'Role name must not exceed 50 characters');
+        isValid = false;
+    } else if (!/^[a-zA-Z0-9\s\-_]+$/.test(roleName)) {
+        showFieldError(form.querySelector('[name="role_name"]'), 'Role name can only contain letters, numbers, spaces, hyphens, and underscores');
+        isValid = false;
+    }
+    
+    // Validate description length
+    if (roleDescription.length > 255) {
+        showFieldError(form.querySelector('[name="role_description"]'), 'Description must not exceed 255 characters');
+        isValid = false;
+    }
+    
+    return isValid;
+}
+
+/**
+ * Show field error function
+ */
+function showFieldError(field, message) {
+    field.classList.add('is-invalid');
+    const feedback = document.createElement('div');
+    feedback.className = 'invalid-feedback';
+    feedback.textContent = message;
+    field.parentNode.appendChild(feedback);
+}
+
+/**
  * Manage permissions function
  */
 function managePermissions(roleId, roleName) {
-    currentRoleId = roleId;
-    document.getElementById('permissions_role_name').textContent = roleName;
-    
-    // Show modal and loading state
-    const modal = new bootstrap.Modal(document.getElementById('permissionsModal'));
-    modal.show();
-    
-    document.getElementById('permissions_loading').style.display = 'block';
-    document.getElementById('permissions_content').style.display = 'none';
-    
-    // Load permissions via AJAX
-    fetch(`?action=get_role_permissions&role_id=${roleId}`)
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                displayPermissions(data.permissions);
-            } else {
-                showAlert('error', data.message || 'Failed to load permissions');
+    try {
+        // Validate inputs
+        if (!roleId || !roleName) {
+            showAlert('error', 'Invalid role data');
+            return;
+        }
+        
+        // Check if this is a system role that cannot be modified
+        if (roleId == 1) {
+            showAlert('error', 'Super Admin permissions cannot be modified');
+            return;
+        }
+        
+        currentRoleId = roleId;
+        document.getElementById('permissions_role_name').textContent = roleName;
+        
+        // Show modal and loading state
+        const modal = new bootstrap.Modal(document.getElementById('permissionsModal'));
+        modal.show();
+        
+        document.getElementById('permissions_loading').style.display = 'block';
+        document.getElementById('permissions_content').style.display = 'none';
+        
+        // Load permissions via AJAX with timeout
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+        
+        fetch(`?action=get_role_permissions&role_id=${encodeURIComponent(roleId)}`, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            signal: controller.signal
+        })
+            .then(response => {
+                clearTimeout(timeoutId);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    displayPermissions(data.permissions);
+                } else {
+                    throw new Error(data.message || 'Failed to load permissions');
+                }
+            })
+            .catch(error => {
+                console.error('Error loading permissions:', error);
+                if (error.name === 'AbortError') {
+                    showAlert('error', 'Request timed out. Please try again.');
+                } else {
+                    showAlert('error', error.message || 'Failed to load permissions');
+                }
                 modal.hide();
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            showAlert('error', 'Failed to load permissions');
-            modal.hide();
-        })
-        .finally(() => {
-            document.getElementById('permissions_loading').style.display = 'none';
-            document.getElementById('permissions_content').style.display = 'block';
-        });
+            })
+            .finally(() => {
+                document.getElementById('permissions_loading').style.display = 'none';
+                document.getElementById('permissions_content').style.display = 'block';
+            });
+            
+    } catch (error) {
+        console.error('Error in managePermissions:', error);
+        showAlert('error', 'Failed to initialize permissions management');
+    }
 }
 
 /**
@@ -462,102 +731,299 @@ function displayPermissions(permissions) {
  * Save permissions
  */
 function savePermissions() {
-    if (!currentRoleId) return;
-    
-    const checkedPermissions = Array.from(document.querySelectorAll('.permission-check:checked'))
-        .map(checkbox => checkbox.value);
-    
-    const formData = new FormData();
-    formData.append('action', 'update_role_permissions');
-    formData.append('role_id', currentRoleId);
-    checkedPermissions.forEach(permId => {
-        formData.append('permissions[]', permId);
-    });
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            showAlert('success', data.message);
-            bootstrap.Modal.getInstance(document.getElementById('permissionsModal')).hide();
-            // Reload page to update permission counts
-            setTimeout(() => location.reload(), 1000);
-        } else {
-            showAlert('error', data.message);
+    try {
+        // Validate current role ID
+        if (!currentRoleId) {
+            showAlert('error', 'No role selected for permission update');
+            return;
         }
-    })
-    .catch(error => {
-        console.error('Error:', error);
+        
+        // Check if this is a system role that cannot be modified
+        if (currentRoleId == 1) {
+            showAlert('error', 'Super Admin permissions cannot be modified');
+            return;
+        }
+        
+        const checkedPermissions = Array.from(document.querySelectorAll('.permission-check:checked'))
+            .map(checkbox => checkbox.value);
+        
+        // Validate permissions data
+        if (checkedPermissions.length === 0) {
+            if (!confirm('No permissions selected. This will remove all permissions from this role. Are you sure?')) {
+                return;
+            }
+        }
+        
+        // Show loading state
+        const saveBtn = document.querySelector('#permissionsModal .btn-primary');
+        const originalText = saveBtn.innerHTML;
+        saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+        saveBtn.disabled = true;
+        
+        // Disable all checkboxes during save
+        document.querySelectorAll('#permissions_list input[type="checkbox"]').forEach(cb => {
+            cb.disabled = true;
+        });
+        
+        const formData = new FormData();
+        formData.append('action', 'update_role_permissions');
+        formData.append('role_id', currentRoleId);
+        checkedPermissions.forEach(permId => {
+            formData.append('permissions[]', permId);
+        });
+        
+        // Create request with timeout
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout
+        
+        fetch('', {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-Token': '<?php echo generateCSRFToken(); ?>'
+            },
+            body: formData,
+            signal: controller.signal
+        })
+        .then(response => {
+            clearTimeout(timeoutId);
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.success) {
+                showAlert('success', data.message);
+                bootstrap.Modal.getInstance(document.getElementById('permissionsModal')).hide();
+                
+                // Update the permissions count in the table
+                updatePermissionsCount(currentRoleId, checkedPermissions.length);
+                
+                // Optional: Refresh after a delay to show updated data
+                setTimeout(() => {
+                    if (confirm('Permissions updated successfully. Refresh page to see all changes?')) {
+                        location.reload();
+                    }
+                }, 1500);
+            } else {
+                throw new Error(data.message || 'Failed to update permissions');
+            }
+        })
+        .catch(error => {
+            console.error('Error saving permissions:', error);
+            if (error.name === 'AbortError') {
+                showAlert('error', 'Save operation timed out. Please try again.');
+            } else {
+                showAlert('error', error.message || 'Failed to save permissions');
+            }
+        })
+        .finally(() => {
+            // Restore button state
+            saveBtn.innerHTML = originalText;
+            saveBtn.disabled = false;
+            
+            // Re-enable all checkboxes
+            document.querySelectorAll('#permissions_list input[type="checkbox"]').forEach(cb => {
+                cb.disabled = false;
+            });
+        });
+        
+    } catch (error) {
+        console.error('Error in savePermissions:', error);
         showAlert('error', 'Failed to save permissions');
-    });
+    }
+}
+
+/**
+ * Update permissions count in table
+ */
+function updatePermissionsCount(roleId, count) {
+    try {
+        const roleRow = document.querySelector(`[onclick*="editRole(${roleId})"]`).closest('tr');
+        if (roleRow) {
+            const permissionsCell = roleRow.cells[2]; // Permissions column
+            if (permissionsCell) {
+                permissionsCell.innerHTML = `<span class="badge bg-info">${count}</span>`;
+            }
+        }
+    } catch (error) {
+        console.error('Error updating permissions count:', error);
+    }
 }
 
 /**
  * Toggle role status
  */
 function toggleRoleStatus(roleId, newStatus) {
-    const action = newStatus ? 'activate' : 'deactivate';
-    
-    if (!confirm(`Are you sure you want to ${action} this role?`)) {
-        return;
-    }
-    
-    const formData = new FormData();
-    formData.append('action', 'toggle_role_status');
-    formData.append('role_id', roleId);
-    formData.append('status', newStatus);
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            showAlert('success', data.message);
-            setTimeout(() => location.reload(), 1000);
-        } else {
-            showAlert('error', data.message);
+    try {
+        // Validate inputs
+        if (!roleId) {
+            showAlert('error', 'Invalid role ID');
+            return;
         }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        showAlert('error', 'Failed to update role status');
-    });
+        
+        // Check if this is Super Admin role
+        if (roleId == 1) {
+            showAlert('error', 'Super Admin role status cannot be changed');
+            return;
+        }
+        
+        const action = newStatus ? 'activate' : 'deactivate';
+        
+        if (!confirm(`Are you sure you want to ${action} this role?`)) {
+            return;
+        }
+        
+        // Show loading state
+        const toggleBtn = document.querySelector(`[onclick*="toggleRoleStatus(${roleId})"]`);
+        let originalText = '';
+        if (toggleBtn) {
+            originalText = toggleBtn.innerHTML;
+            toggleBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            toggleBtn.disabled = true;
+        }
+        
+        const formData = new FormData();
+        formData.append('action', 'toggle_role_status');
+        formData.append('role_id', roleId);
+        formData.append('status', newStatus);
+        
+        // Create request with timeout
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
+        
+        fetch('', {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-Token': '<?php echo generateCSRFToken(); ?>'
+            },
+            body: formData,
+            signal: controller.signal
+        })
+        .then(response => {
+            clearTimeout(timeoutId);
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.success) {
+                showAlert('success', data.message);
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                throw new Error(data.message || 'Failed to update role status');
+            }
+        })
+        .catch(error => {
+            console.error('Error toggling role status:', error);
+            if (error.name === 'AbortError') {
+                showAlert('error', 'Request timed out. Please try again.');
+            } else {
+                showAlert('error', error.message || 'Failed to update role status');
+            }
+        })
+        .finally(() => {
+            // Restore button state
+            if (toggleBtn) {
+                toggleBtn.innerHTML = originalText;
+                toggleBtn.disabled = false;
+            }
+        });
+        
+    } catch (error) {
+        console.error('Error in toggleRoleStatus:', error);
+        showAlert('error', 'Failed to toggle role status');
+    }
 }
 
 /**
  * Delete role
  */
 function deleteRole(roleId, roleName) {
-    if (!confirm(`Are you sure you want to delete the role "${roleName}"? This action cannot be undone.`)) {
-        return;
-    }
-    
-    const formData = new FormData();
-    formData.append('action', 'delete_role');
-    formData.append('role_id', roleId);
-    
-    fetch('', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            showAlert('success', data.message);
-            setTimeout(() => location.reload(), 1000);
-        } else {
-            showAlert('error', data.message);
+    try {
+        // Validate inputs
+        if (!roleId || !roleName) {
+            showAlert('error', 'Invalid role data');
+            return;
         }
-    })
-    .catch(error => {
-        console.error('Error:', error);
+        
+        // Check if this is a system role
+        if (roleId <= 3) {
+            showAlert('error', 'System roles cannot be deleted');
+            return;
+        }
+        
+        // Show comprehensive confirmation dialog
+        const confirmMessage = `Are you sure you want to delete the role "${roleName}"?\n\nThis action will:\n• Permanently remove the role\n• Remove all permissions associated with this role\n• Cannot be undone\n\nPlease confirm this action.`;
+        
+        if (!confirm(confirmMessage)) {
+            return;
+        }
+        
+        // Show loading state
+        const deleteBtn = document.querySelector(`[onclick*="deleteRole(${roleId})"]`);
+        let originalText = '';
+        if (deleteBtn) {
+            originalText = deleteBtn.innerHTML;
+            deleteBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            deleteBtn.disabled = true;
+        }
+        
+        const formData = new FormData();
+        formData.append('action', 'delete_role');
+        formData.append('role_id', roleId);
+        
+        // Create request with timeout
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000); // Longer timeout for delete
+        
+        fetch('', {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-Token': '<?php echo generateCSRFToken(); ?>'
+            },
+            body: formData,
+            signal: controller.signal
+        })
+        .then(response => {
+            clearTimeout(timeoutId);
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.success) {
+                showAlert('success', data.message);
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                throw new Error(data.message || 'Failed to delete role');
+            }
+        })
+        .catch(error => {
+            console.error('Error deleting role:', error);
+            if (error.name === 'AbortError') {
+                showAlert('error', 'Delete operation timed out. Please try again.');
+            } else {
+                showAlert('error', error.message || 'Failed to delete role');
+            }
+        })
+        .finally(() => {
+            // Restore button state
+            if (deleteBtn) {
+                deleteBtn.innerHTML = originalText;
+                deleteBtn.disabled = false;
+            }
+        });
+        
+    } catch (error) {
+        console.error('Error in deleteRole:', error);
         showAlert('error', 'Failed to delete role');
-    });
+    }
 }
 
 /**

@@ -1,0 +1,32 @@
+DATABASE CONNECTION ISSUE IDENTIFIED
+=====================================
+
+PROBLEM:
+The "unexpected token" error when managing permissions is caused by a database connection failure.
+The web server's PHP configuration is missing the required MySQL extensions (pdo_mysql and mysqli).
+
+SOLUTION:
+To fix this issue, you need to enable the MySQL extensions in your PHP configuration:
+
+1. Open the PHP configuration file: C:\wamp64\bin\php\php7.4.33\php.ini
+
+2. Find these lines and uncomment them (remove the semicolon at the beginning):
+   ;extension=mysqli
+   ;extension=pdo_mysql
+   
+   Change them to:
+   extension=mysqli
+   extension=pdo_mysql
+
+3. Restart your web server
+
+4. Test the connection by visiting: http://localhost:8001/web_test_db.php
+
+ALTERNATIVE QUICK FIX:
+If you're using WAMP, you can:
+1. Click on the WAMP icon in the system tray
+2. Go to PHP > PHP Extensions
+3. Enable 'mysqli' and 'pdo_mysql' extensions
+4. Restart WAMP services
+
+After fixing this, the role permissions management should work correctly without any "unexpected token" errors.

@@ -293,8 +293,15 @@ function checkSessionTimeout() {
  */
 function requireLogin() {
     if (!isLoggedIn() || !checkSessionTimeout()) {
-        header('Location: /ic/auth/login.php');
-        exit();
+        if (isAjaxRequest()) {
+            http_response_code(401);
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Authentication required', 'redirect' => '/ic/auth/login.php']);
+            exit();
+        } else {
+            header('Location: /ic/auth/login.php');
+            exit();
+        }
     }
 }
 
@@ -305,9 +312,15 @@ function requirePermission($permission) {
     requireLogin();
     
     if (!hasPermission($permission)) {
-        header('HTTP/1.1 403 Forbidden');
-        include __DIR__ . '/../errors/403.php';
-        exit();
+        http_response_code(403);
+        if (isAjaxRequest()) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Insufficient permissions']);
+            exit();
+        } else {
+            include __DIR__ . '/../errors/403.php';
+            exit();
+        }
     }
 }
 ?>

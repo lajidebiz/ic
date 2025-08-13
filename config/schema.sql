@@ -4,6 +4,89 @@
 CREATE DATABASE IF NOT EXISTS eksu_portal CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE eksu_portal;
 
+-- Courses table (combines subjects with specific class levels)
+CREATE TABLE courses (
+    course_id INT PRIMARY KEY AUTO_INCREMENT,
+    subject_id INT,
+    class_level VARCHAR(20), -- e.g., "Grade 10", "JSS 1"
+    course_code VARCHAR(20) UNIQUE, -- e.g., "MATH10A"
+    course_title VARCHAR(150), -- e.g., "Mathematics - Grade 10"
+    credit_units INT DEFAULT 1,
+    is_compulsory BOOLEAN DEFAULT TRUE,
+    academic_year_id INT,
+    teacher_id INT,
+    description TEXT,
+    prerequisites JSON, -- ["MATH9"]
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (subject_id) REFERENCES subjects(subject_id),
+    FOREIGN KEY (academic_year_id) REFERENCES academic_years(year_id),
+    FOREIGN KEY (teacher_id) REFERENCES users(user_id)
+);
+
+-- Student enrollments (many-to-many: students can take multiple courses)
+CREATE TABLE student_enrollments (
+    enrollment_id INT PRIMARY KEY AUTO_INCREMENT,
+    student_id INT,
+    course_id INT,
+    enrollment_date DATE DEFAULT (CURRENT_DATE),
+    enrollment_status ENUM('Enrolled', 'Dropped', 'Completed', 'Failed') DEFAULT 'Enrolled',
+    grade VARCHAR(5), -- A, B, C, D, F
+    score DECIMAL(5,2), -- 0.00 to 100.00
+    attendance_percentage DECIMAL(5,2),
+    academic_year_id INT,
+    semester ENUM('First', 'Second', 'Third') DEFAULT 'First',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY unique_enrollment (student_id, course_id, academic_year_id, semester),
+    FOREIGN KEY (student_id) REFERENCES students(student_id) ON DELETE CASCADE,
+    FOREIGN KEY (course_id) REFERENCES courses(course_id),
+    FOREIGN KEY (academic_year_id) REFERENCES academic_years(year_id)
+);
+
+-- Class schedules/timetables
+CREATE TABLE class_schedules (
+    schedule_id INT PRIMARY KEY AUTO_INCREMENT,
+    course_id INT,
+    class_id INT,
+    day_of_week ENUM('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'),
+    start_time TIME,
+    end_time TIME,
+    classroom VARCHAR(50),
+    academic_year_id INT,
+    is_active BOOLEAN DEFAULT TRUE,
+    FOREIGN KEY (course_id) REFERENCES courses(course_id),
+    FOREIGN KEY (class_id) REFERENCES classes(class_id),
+    FOREIGN KEY (academic_year_id) REFERENCES academic_years(year_id)
+);
+-- Personal Information
+date_of_birth DATE,
+gender ENUM('Male', 'Female', 'Other'),
+address TEXT,
+city VARCHAR(50),
+state VARCHAR(50),
+country VARCHAR(50) DEFAULT 'Nigeria',
+
+-- Contact Information
+alternate_phone VARCHAR(20),
+emergency_contact_name VARCHAR(100),
+emergency_contact_phone VARCHAR(20),
+
+-- Bio and Professional
+bio TEXT,
+qualifications TEXT,
+department VARCHAR(100),
+position VARCHAR(100),
+
+-- Additional Profile Data
+nationality VARCHAR(50) DEFAULT 'Nigerian',
+religion VARCHAR(50),
+blood_group VARCHAR(5),
+marital_status ENUM('Single', 'Married', 'Divorced', 'Widowed'),
+
+-- System Fields
+profile_completion_percentage TINYINT DEFAULT 0,
+profile_visibility ENUM('Public', 'Private', 'Limited') DEFAULT 'Limited'
+
 -- Roles table
 CREATE TABLE roles (
     role_id INT PRIMARY KEY AUTO_INCREMENT,
@@ -45,7 +128,12 @@ INSERT INTO permissions (permission_name, permission_description, module_name) V
 ('library_management', 'Manage library books and transactions', 'library'),
 ('report_generation', 'Generate and view reports', 'reports'),
 ('system_settings', 'Modify system configurations', 'settings'),
-('audit_logs', 'View system audit logs', 'logs');
+('audit_logs', 'View system audit logs', 'logs'),
+('profile_view_own', 'View own profile', 'profiles'),
+('profile_edit_own', 'Edit own profile', 'profiles'),
+('profile_view_others', 'View other users profiles', 'profiles'),
+('profile_edit_others', 'Edit other users profiles', 'profiles'),
+('profile_management', 'Full profile management access', 'profiles');
 
 -- Role permissions junction table
 CREATE TABLE role_permissions (
@@ -64,6 +152,26 @@ SELECT 1, permission_id FROM permissions;
 -- Grant most permissions to Admin (excluding system_settings)
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT 2, permission_id FROM permissions WHERE permission_name != 'system_settings';
+
+-- Grant basic profile permissions to all roles (view and edit own profile)
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id 
+FROM roles r, permissions p 
+WHERE p.permission_name IN ('profile_view_own', 'profile_edit_own');
+
+-- Grant profile viewing permissions to Teachers and Parents (to view student profiles)
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id 
+FROM roles r, permissions p 
+WHERE r.role_name IN ('Teacher', 'Parent') 
+AND p.permission_name = 'profile_view_others';
+
+-- Grant full profile management to Super Admin and Admin
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id 
+FROM roles r, permissions p 
+WHERE r.role_name IN ('Super Admin', 'Admin') 
+AND p.permission_name IN ('profile_view_others', 'profile_edit_others', 'profile_management');
 
 -- Users table
 CREATE TABLE users (
@@ -207,6 +315,73 @@ INSERT INTO system_settings (setting_key, setting_value, setting_type, descripti
 ('timezone', 'Africa/Lagos', 'text', 'System timezone'),
 ('currency', 'NGN', 'text', 'Default currency'),
 ('session_timeout', '3600', 'number', 'Session timeout in seconds');
+
+-- Add to students table
+ALTER TABLE students ADD COLUMN (
+    current_level VARCHAR(20), -- "JSS 1", "SSS 2", etc.
+    graduation_year YEAR,
+    total_credits_earned INT DEFAULT 0,
+    gpa DECIMAL(3,2), -- Grade Point Average
+    class_rank INT,
+    scholarship_status ENUM('None', 'Partial', 'Full') DEFAULT 'None'
+);
+
+-- Assessment/Exam results
+CREATE TABLE assessments (
+    assessment_id INT PRIMARY KEY AUTO_INCREMENT,
+    course_id INT,
+    assessment_type ENUM('Quiz', 'Test', 'Exam', 'Assignment', 'Project'),
+    title VARCHAR(150),
+    max_score DECIMAL(5,2),
+    weight_percentage DECIMAL(5,2), -- How much this contributes to final grade
+    assessment_date DATE,
+    academic_year_id INT,
+    semester ENUM('First', 'Second', 'Third'),
+    created_by INT, -- teacher_id
+    FOREIGN KEY (course_id) REFERENCES courses(course_id),
+    FOREIGN KEY (academic_year_id) REFERENCES academic_years(year_id),
+    FOREIGN KEY (created_by) REFERENCES users(user_id)
+);
+
+ALTER TABLE users 
+ADD COLUMN gender ENUM('Male', 'Female', 'Other'),
+ADD COLUMN address TEXT,
+ADD COLUMN city VARCHAR(50),
+ADD COLUMN state VARCHAR(50),
+ADD COLUMN country VARCHAR(50) DEFAULT 'Nigeria',
+ADD COLUMN alternate_phone VARCHAR(20),
+ADD COLUMN emergency_contact_name VARCHAR(100),
+ADD COLUMN emergency_contact_phone VARCHAR(20),
+ADD COLUMN bio TEXT,
+ADD COLUMN qualifications TEXT,
+ADD COLUMN department VARCHAR(100),
+ADD COLUMN position VARCHAR(100),
+ADD COLUMN nationality VARCHAR(50) DEFAULT 'Nigerian',
+ADD COLUMN religion VARCHAR(50),
+ADD COLUMN blood_group VARCHAR(5),
+ADD COLUMN marital_status ENUM('Single', 'Married', 'Divorced', 'Widowed'),
+ADD COLUMN profile_completion_percentage TINYINT DEFAULT 0,
+ADD COLUMN profile_visibility ENUM('Public', 'Private', 'Limited') DEFAULT 'Limited',
+ADD COLUMN date_of_birth DATE;
+
+CREATE TABLE student_assessment_scores (
+    score_id INT PRIMARY KEY AUTO_INCREMENT,
+    student_id INT,
+    assessment_id INT,
+    score DECIMAL(5,2),
+    submitted_at TIMESTAMP,
+    graded_at TIMESTAMP,
+    graded_by INT, -- teacher_id
+    comments TEXT,
+    UNIQUE KEY unique_student_assessment (student_id, assessment_id),
+    FOREIGN KEY (student_id) REFERENCES students(student_id),
+    FOREIGN KEY (assessment_id) REFERENCES assessments(assessment_id),
+    FOREIGN KEY (graded_by) REFERENCES users(user_id)
+);
+
+ALTER TABLE users 
+ADD COLUMN date_of_birth DATE,
+-- ... rest of the columns
 
 -- Create indexes for better performance
 CREATE INDEX idx_users_email ON users(email);

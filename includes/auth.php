@@ -176,33 +176,7 @@ function registerUser($userData) {
     return ['success' => false, 'message' => 'Registration failed'];
 }
 
-/**
- * Update user profile
- */
-function updateUserProfile($userId, $userData) {
-    global $db;
-    
-    // Get current user data for audit
-    $currentUser = $db->selectOne("SELECT * FROM users WHERE user_id = ?", [$userId]);
-    
-    $sql = "UPDATE users SET surname = ?, other_name = ?, email = ?, phone = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?";
-    
-    $result = $db->update($sql, [
-        $userData['first_name'],
-        $userData['last_name'],
-        $userData['email'],
-        $userData['phone'],
-        $userId
-    ]);
-    
-    if ($result) {
-        // Log audit trail
-        logAuditTrail(isset($_SESSION['user_id']) ? $_SESSION['user_id'] : null, 'profile_update', 'users', $userId, $currentUser, $userData);
-        return ['success' => true, 'message' => 'Profile updated successfully'];
-    }
-    
-    return ['success' => false, 'message' => 'Profile update failed'];
-}
+// updateUserProfile function moved to profiles.php for comprehensive profile management
 
 /**
  * Change user password

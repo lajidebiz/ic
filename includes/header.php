@@ -133,7 +133,7 @@ $logoUrl = getSystemSetting('logo_url', 'assets/images/logo.png');
                                 <br><small class="text-muted"><?php echo htmlspecialchars(isset($currentUser['role_name']) ? $currentUser['role_name'] : 'User'); ?></small>
                             </li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="profile.php">
+                            <li><a class="dropdown-item" href="<?php echo (basename($_SERVER['PHP_SELF']) === 'index.php' || strpos($_SERVER['REQUEST_URI'], '/admin/') === false) ? 'admin/profiles.php' : 'profiles.php'; ?>">
                                 <i class="fas fa-user me-2"></i>My Profile
                             </a></li>
                             <li><a class="dropdown-item" href="settings.php">
@@ -182,6 +182,15 @@ $logoUrl = getSystemSetting('logo_url', 'assets/images/logo.png');
                             <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'roles.php' ? 'active' : ''; ?>" href="roles.php">
                                 <i class="fas fa-user-shield"></i>
                                 <span>Roles & Permissions</span>
+                            </a>
+                        </li>
+                        <?php endif; ?>
+                        
+                        <?php if (hasPermission('profile_management') || hasPermission('profile_view_own')): ?>
+                        <li class="nav-item">
+                            <a class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'profiles.php' ? 'active' : ''; ?>" href="<?php echo (basename($_SERVER['PHP_SELF']) === 'index.php' || strpos($_SERVER['REQUEST_URI'], '/admin/') === false) ? 'admin/profiles.php' : 'profiles.php'; ?>">
+                                <i class="fas fa-id-card"></i>
+                                <span>Profile Management</span>
                             </a>
                         </li>
                         <?php endif; ?>

@@ -4,6 +4,10 @@ require_once '../includes/auth.php';
 require_once '../includes/functions.php';
 require_once '../includes/middleware.php';
 require_once '../config/database.php';
+require_once '../controllers/ProfileController.php';
+require_once '../controllers/StudentProfileController.php';
+require_once '../controllers/TeacherProfileController.php';
+require_once '../controllers/ParentProfileController.php';
 
 // Initialize database connection
 $db = new Database();
@@ -17,15 +21,37 @@ if (!hasPermission('profile_view_own') && !hasPermission('profile_management')) 
     requirePermission('profile_view_own');
 }
 
+// Initialize profile controller
+$profileController = new ProfileController($db);
+
 // Handle AJAX requests
 if (isAjaxRequest()) {
-    handleProfileAjaxRequest($db);
+    $action = $_GET['action'] ?? '';
+    $userId = $_GET['user_id'] ?? $_SESSION['user_id'];
+    
+    // Route to appropriate controller based on user role
+    $result = $profileController->routeRequest($action, $userId);
+    
+    header('Content-Type: application/json');
+    echo json_encode($result);
     exit;
 }
 
 // Handle POST requests
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    handleProfilePostRequest($db);
+    $action = $_POST['action'] ?? 'update';
+    $userId = $_POST['user_id'] ?? $_SESSION['user_id'];
+    
+    // Route to appropriate controller based on user role
+    $result = $profileController->routeRequest($action, $userId);
+    
+    if ($result['success']) {
+        $_SESSION['success_message'] = $result['message'];
+    } else {
+        $_SESSION['error_message'] = $result['message'];
+    }
+    
+    header('Location: profiles.php');
     exit;
 }
 
@@ -678,102 +704,18 @@ include '../includes/header.php';
 </div>
 </div>
 
-<script>
-// Profile picture upload handling
-document.getElementById('profilePictureForm')?.addEventListener('submit', async function(e) {
-    e.preventDefault();
-    
-    const formData = new FormData(this);
-    const fileInput = document.getElementById('profilePictureInput');
-    
-    if (!fileInput.files[0]) {
-        showAlert('Please select a file to upload', 'warning');
-        return;
-    }
-    
-    try {
-        const response = await fetch('profiles.php', {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-Token': '<?php echo generateCSRFToken(); ?>'
-            },
-            body: formData
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            document.getElementById('profilePicture').src = '../' + result.image_url;
-            showAlert(result.message, 'success');
-            fileInput.value = ''; // Clear the input
-        } else {
-            showAlert(result.message, 'danger');
-        }
-    } catch (error) {
-        showAlert('An error occurred while uploading the image', 'danger');
-        console.error('Upload error:', error);
-    }
-});
-
-// Profile form submission
-document.getElementById('profileForm')?.addEventListener('submit', function(e) {
-    // Basic client-side validation
-    const surname = document.getElementById('surname').value.trim();
-    const otherName = document.getElementById('other_name').value.trim();
-    const email = document.getElementById('email').value.trim();
-    
-    if (!surname || !otherName || !email) {
-        e.preventDefault();
-        showAlert('Please fill in all required fields (marked with *)', 'warning');
-        return;
-    }
-    
-    // Email validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-        e.preventDefault();
-        showAlert('Please enter a valid email address', 'warning');
-        return;
-    }
-});
-
-// Alert function
-function showAlert(message, type = 'info') {
-    const alertContainer = document.getElementById('alertContainer');
-    const alertId = 'alert-' + Date.now();
-    
-    const alertHtml = `
-        <div id="${alertId}" class="alert alert-${type} alert-dismissible fade show" role="alert">
-            <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'danger' ? 'exclamation-triangle' : type === 'warning' ? 'exclamation-triangle' : 'info-circle'} me-2"></i>
-            ${message}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+<!-- Include the dynamic profile form -->
+<div class="container-fluid mt-4">
+    <div class="row">
+        <div class="col-12">
+            <form id="profileForm" method="POST" enctype="multipart/form-data">
+                <?php include '../views/profile_form.php'; ?>
+            </form>
         </div>
-    `;
-    
-    alertContainer.insertAdjacentHTML('beforeend', alertHtml);
-    
-    // Auto-dismiss after 5 seconds
-    setTimeout(() => {
-        const alertElement = document.getElementById(alertId);
-        if (alertElement) {
-            const bsAlert = new bootstrap.Alert(alertElement);
-            bsAlert.close();
-        }
-    }, 5000);
-}
+    </div>
+</div>
 
-// Preview profile picture before upload
-document.getElementById('profilePictureInput')?.addEventListener('change', function(e) {
-    const file = e.target.files[0];
-    if (file) {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            document.getElementById('profilePicture').src = e.target.result;
-        };
-        reader.readAsDataURL(file);
-    }
-});
-</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../assets/js/profile_management.js"></script>
 
 <?php include '../includes/footer.php'; ?>

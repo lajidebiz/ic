@@ -109,12 +109,35 @@ function uploadFile($file, $uploadDir, $allowedTypes = ['jpg', 'jpeg', 'png', 'p
 }
 
 /**
- * Send JSON response
+ * Send JSON response (standardized)
+ *
+ * Usage examples:
+ * - sendJsonResponse(true, 'Operation successful');
+ * - sendJsonResponse(false, 'Error message', null, 400);
+ * - sendJsonResponse(true, 'Data fetched', ['items' => $items]);
  */
-function sendJsonResponse($data, $statusCode = 200) {
-    http_response_code($statusCode);
+function sendJsonResponse($success, $message = '', $data = null, $statusCode = 200) {
+    http_response_code(is_int($statusCode) ? $statusCode : 200);
     header('Content-Type: application/json');
-    echo json_encode($data);
+
+    $response = [
+        'success' => (bool)$success,
+        'message' => $message,
+    ];
+
+    if ($data !== null) {
+        $response['data'] = $data;
+    }
+
+    echo json_encode($response);
+    exit();
+}
+
+/**
+ * Simple redirect function
+ */
+function redirect($url) {
+    header("Location: $url");
     exit();
 }
 
@@ -526,5 +549,40 @@ function passwordNeedsChange($userId) {
     
     return $daysSinceChange >= $forceChangeAfter;
 }
+
+/**
+ * Generate username from email
+ */
+function generateUsername($email) {
+    global $db;
+    
+    // Extract username part from email
+    $baseUsername = strtolower(explode('@', $email)[0]);
+    
+    // Remove special characters and keep only alphanumeric
+    $baseUsername = preg_replace('/[^a-z0-9]/', '', $baseUsername);
+    
+    // Ensure minimum length
+    if (strlen($baseUsername) < 3) {
+        $baseUsername = 'user' . $baseUsername;
+    }
+    
+    // Check if username exists and add number if needed
+    $username = $baseUsername;
+    $counter = 1;
+    
+    while (true) {
+        $existing = $db->selectOne("SELECT user_id FROM users WHERE username = ?", [$username]);
+        if (!$existing) {
+            break;
+        }
+        $username = $baseUsername . $counter;
+        $counter++;
+    }
+    
+    return $username;
+}
+
+
 
 ?>

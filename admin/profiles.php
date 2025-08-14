@@ -346,16 +346,26 @@ include '../includes/header.php';
                         <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown">
                             <i class="fas fa-users me-2"></i>Switch Profile
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
-                            <?php foreach ($allUsers as $user): ?>
-                            <li>
-                                <a class="dropdown-item <?php echo $user['user_id'] == $targetUserId ? 'active' : ''; ?>" 
-                                   href="profiles.php?user_id=<?php echo $user['user_id']; ?>">
-                                    <?php echo htmlspecialchars($user['surname'] . ' ' . $user['other_name']); ?>
-                                    <small class="text-muted d-block"><?php echo htmlspecialchars($user['role_name']); ?></small>
-                                </a>
+                        <ul class="dropdown-menu dropdown-menu-end" style="min-width: 300px;">
+                            <li class="px-3 py-2">
+                                <input type="text" class="form-control form-control-sm" id="userSearchInput" 
+                                       placeholder="Search users..." autocomplete="off">
                             </li>
-                            <?php endforeach; ?>
+                            <li><hr class="dropdown-divider"></li>
+                            <div id="userDropdownList">
+                                <?php foreach ($allUsers as $user): ?>
+                                <li class="user-item" data-search="<?php echo htmlspecialchars(strtolower($user['surname'] . ' ' . $user['other_name'] . ' ' . $user['username'] . ' ' . $user['role_name'])); ?>">
+                                    <a class="dropdown-item <?php echo $user['user_id'] == $targetUserId ? 'active' : ''; ?>" 
+                                       href="profiles.php?user_id=<?php echo $user['user_id']; ?>">
+                                        <?php echo htmlspecialchars($user['surname'] . ' ' . $user['other_name']); ?>
+                                        <small class="text-muted d-block"><?php echo htmlspecialchars($user['username'] . ' • ' . $user['role_name']); ?></small>
+                                    </a>
+                                </li>
+                                <?php endforeach; ?>
+                            </div>
+                            <li id="noUsersFound" class="px-3 py-2 text-muted" style="display: none;">
+                                <small>No users found</small>
+                            </li>
                         </ul>
                     </div>
                     <?php endif; ?>
@@ -717,5 +727,60 @@ include '../includes/header.php';
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="../assets/js/profile_management.js"></script>
+
+<script>
+// User search functionality for Switch Profile dropdown
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('userSearchInput');
+    const userItems = document.querySelectorAll('.user-item');
+    const noUsersFound = document.getElementById('noUsersFound');
+    
+    if (searchInput) {
+        // Prevent dropdown from closing when clicking on search input
+        searchInput.addEventListener('click', function(e) {
+            e.stopPropagation();
+        });
+        
+        // Handle search input
+        searchInput.addEventListener('input', function() {
+            const searchTerm = this.value.toLowerCase().trim();
+            let visibleCount = 0;
+            
+            userItems.forEach(function(item) {
+                const searchData = item.getAttribute('data-search');
+                const isMatch = searchData.includes(searchTerm);
+                
+                item.style.display = isMatch ? 'block' : 'none';
+                if (isMatch) visibleCount++;
+            });
+            
+            // Show/hide "no users found" message
+            noUsersFound.style.display = visibleCount === 0 && searchTerm !== '' ? 'block' : 'none';
+        });
+        
+        // Clear search when dropdown is hidden
+        const dropdown = document.querySelector('.dropdown-menu');
+        if (dropdown) {
+            dropdown.addEventListener('hidden.bs.dropdown', function() {
+                searchInput.value = '';
+                userItems.forEach(function(item) {
+                    item.style.display = 'block';
+                });
+                noUsersFound.style.display = 'none';
+            });
+        }
+        
+        // Focus search input when dropdown is shown
+        const dropdownToggle = document.querySelector('[data-bs-toggle="dropdown"]');
+        if (dropdownToggle) {
+            dropdownToggle.addEventListener('shown.bs.dropdown', function() {
+                setTimeout(function() {
+                    searchInput.focus();
+                }, 100);
+            });
+        }
+    }
+});
+</script>
 
 <?php include '../includes/footer.php'; ?>

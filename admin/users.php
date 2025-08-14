@@ -1,4 +1,5 @@
 <?php
+session_start();
 define('INCLUDED_FROM_PAGE', true);
 require_once '../config/database.php';
 require_once '../includes/auth.php';
@@ -64,8 +65,9 @@ $whereClause = !empty($whereConditions) ? 'WHERE ' . implode(' AND ', $whereCond
 
 // Get total count
 $countQuery = "SELECT COUNT(*) as total FROM users u {$whereClause}";
-$totalUsers = $db->selectOne($countQuery, $params)['total'];
-$totalPages = ceil($totalUsers / $limit);
+$countRow = $db->selectOne($countQuery, $params);
+$totalUsers = $countRow ? (int)$countRow['total'] : 0;
+$totalPages = max(1, (int)ceil($totalUsers / $limit));
 
 // Get users
 $usersQuery = "
@@ -80,16 +82,22 @@ $usersQuery = "
 ";
 
 $users = $db->select($usersQuery, $params);
+if ($users === false) { $users = []; }
 
 // Get roles for dropdown
 $roles = $db->select("SELECT * FROM roles WHERE status = 'active' ORDER BY role_name");
 
-// Get statistics
+// Get statistics with safe fallbacks
+$totalUsersRow = $db->selectOne("SELECT COUNT(*) as count FROM users");
+$activeUsersRow = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE status = 'active'");
+$inactiveUsersRow = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE status = 'inactive'");
+$recentRegsRow = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)");
+
 $stats = [
-    'total_users' => $db->selectOne("SELECT COUNT(*) as count FROM users")['count'],
-    'active_users' => $db->selectOne("SELECT COUNT(*) as count FROM users WHERE status = 'active'")['count'],
-    'inactive_users' => $db->selectOne("SELECT COUNT(*) as count FROM users WHERE status = 'inactive'")['count'],
-    'recent_registrations' => $db->selectOne("SELECT COUNT(*) as count FROM users WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)")['count']
+    'total_users' => $totalUsersRow ? (int)$totalUsersRow['count'] : 0,
+    'active_users' => $activeUsersRow ? (int)$activeUsersRow['count'] : 0,
+    'inactive_users' => $inactiveUsersRow ? (int)$inactiveUsersRow['count'] : 0,
+    'recent_registrations' => $recentRegsRow ? (int)$recentRegsRow['count'] : 0
 ];
 
 function handleAjaxRequest() {
@@ -182,7 +190,7 @@ function addUser() {
     try {
         // Validate input
         $firstName = sanitizeInput($_POST['first_name']);
-    $lastName = sanitizeInput($_POST['last_name']);
+        $lastName = sanitizeInput($_POST['last_name']);
         $email = sanitizeInput($_POST['email']);
         $phone = sanitizeInput(isset($_POST['phone']) ? $_POST['phone'] : '');
         $roleId = (int)$_POST['role_id'];
@@ -215,24 +223,42 @@ function addUser() {
         
         $db->beginTransaction();
         
+        // Generate username from email
+        $username = generateUsername($email);
+        
         // Insert user
         $userData = [
-            'surname' => $firstName,
-        'other_name' => $lastName,
+            'username' => $username,
+            'surname' => $lastName,
+            'other_name' => $firstName,
             'email' => $email,
             'phone' => $phone,
             'password_hash' => $hashedPassword,
             'role_id' => $roleId,
-            'status' => $status,
-            'admission_number' => $admissionNumber,
+            'is_active' => ($status === 'active'),
             'created_at' => date('Y-m-d H:i:s'),
             'updated_at' => date('Y-m-d H:i:s')
         ];
         
         $userId = $db->insert('users', $userData);
-        
+
         if (!$userId) {
             throw new Exception('Failed to create user');
+        }
+
+        // Create student record if role is student
+        if ($roleId == 2 && $admissionNumber) {
+            $studentData = [
+                'user_id' => $userId,
+                'admission_number' => $admissionNumber,
+                'admission_date' => date('Y-m-d'),
+                'status' => 'Active'
+            ];
+            
+            $studentId = $db->insert('students', $studentData);
+            if (!$studentId) {
+                throw new Exception('Failed to create student record');
+            }
         }
         
         // Log audit trail

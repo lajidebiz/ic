@@ -73,11 +73,14 @@ include '../includes/header.php';
             </div>
             <div class="col-auto">
                 <div class="page-actions">
-                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addUserModal">
-                        <i class="fas fa-user-plus me-2"></i>Add User
-                    </button>
-                    <a href="users.php" class="btn btn-outline-primary">
+                    <a href="users.php" class="btn btn-primary">
                         <i class="fas fa-users me-2"></i>Manage Users
+                    </a>
+                    <a href="profiles.php" class="btn btn-outline-primary">
+                        <i class="fas fa-user-cog me-2"></i>Manage Profiles
+                    </a>
+                    <a href="roles.php" class="btn btn-outline-secondary">
+                        <i class="fas fa-shield-alt me-2"></i>Manage Roles
                     </a>
                 </div>
             </div>
@@ -325,134 +328,6 @@ include '../includes/header.php';
     </div>
 </div>
 
-<!-- Add User Modal -->
-<div class="modal fade" id="addUserModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="fas fa-user-plus me-2"></i>
-                    Add New User
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <form id="addUserForm">
-                <div class="modal-body">
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label for="add_first_name" class="form-label">First Name</label>
-                            <input type="text" class="form-control" id="add_first_name" name="first_name" required>
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label for="add_last_name" class="form-label">Last Name</label>
-                            <input type="text" class="form-control" id="add_last_name" name="last_name" required>
-                        </div>
-                    </div>
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label for="add_username" class="form-label">Username</label>
-                            <input type="text" class="form-control" id="add_username" name="username" required>
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label for="add_email" class="form-label">Email</label>
-                            <input type="email" class="form-control" id="add_email" name="email" required>
-                        </div>
-                    </div>
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label for="add_phone" class="form-label">Phone</label>
-                            <input type="tel" class="form-control" id="add_phone" name="phone">
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label for="add_role" class="form-label">Role</label>
-                            <select class="form-select" id="add_role" name="role_id" required>
-                                <option value="">Select Role</option>
-                                <?php
-                                $roles = $db->select("SELECT * FROM roles WHERE is_active = 1 ORDER BY role_name");
-                                foreach ($roles as $role):
-                                ?>
-                                    <option value="<?php echo $role['role_id']; ?>">
-                                        <?php echo htmlspecialchars($role['role_name']); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <label for="add_password" class="form-label">Password</label>
-                        <div class="input-group">
-                            <input type="password" class="form-control" id="add_password" name="password" required>
-                            <button class="btn btn-outline-secondary" type="button" onclick="generatePassword()">
-                                <i class="fas fa-random"></i> Generate
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="fas fa-save me-2"></i>Create User
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+
 
 <?php include '../includes/footer.php'; ?>
-
-<script>
-// Add user form submission
-document.getElementById('addUserForm').addEventListener('submit', function(e) {
-    e.preventDefault();
-    
-    const formData = new FormData(this);
-    
-    fetch('ajax/add-user.php', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            showAlert('User created successfully!', 'success');
-            bootstrap.Modal.getInstance(document.getElementById('addUserModal')).hide();
-            this.reset();
-            setTimeout(() => location.reload(), 1500);
-        } else {
-            showAlert(data.message || 'Error creating user', 'danger');
-        }
-    })
-    .catch(error => {
-        showAlert('Error creating user', 'danger');
-        console.error('Error:', error);
-    });
-});
-
-// Generate random password
-function generatePassword() {
-    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*';
-    let password = '';
-    for (let i = 0; i < 12; i++) {
-        password += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    document.getElementById('add_password').value = password;
-}
-
-// Show alert function
-function showAlert(message, type) {
-    const alertDiv = document.createElement('div');
-    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
-    alertDiv.innerHTML = `
-        ${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    `;
-    
-    const container = document.querySelector('.dashboard-container');
-    container.insertBefore(alertDiv, container.firstChild);
-    
-    setTimeout(() => {
-        alertDiv.remove();
-    }, 5000);
-}
-</script>

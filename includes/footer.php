@@ -146,8 +146,16 @@
             
             showLoading();
             
+            // Attach CSRF token
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = meta && meta.content ? meta.content : (formData.get('csrf_token') || '');
+            if (csrfToken && !formData.get('csrf_token')) {
+                formData.append('csrf_token', csrfToken);
+            }
+
             fetch(formElement.action || window.location.href, {
                 method: 'POST',
+                headers: csrfToken ? { 'X-CSRF-Token': csrfToken } : {},
                 body: formData
             })
             .then(response => response.json())

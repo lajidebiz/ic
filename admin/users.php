@@ -1,5 +1,18 @@
 <?php
 session_start();
+
+// Debug logging - write directly without using functions that might not be loaded yet
+$debug_log = __DIR__ . '/debug_log.txt';
+file_put_contents($debug_log, "\n=== New Request at " . date('Y-m-d H:i:s') . " ===\n", FILE_APPEND);
+file_put_contents($debug_log, "REQUEST_METHOD: " . ($_SERVER['REQUEST_METHOD'] ?? 'unknown') . "\n", FILE_APPEND);
+file_put_contents($debug_log, "POST data: " . json_encode($_POST) . "\n", FILE_APPEND);
+file_put_contents($debug_log, "GET data: " . json_encode($_GET) . "\n", FILE_APPEND);
+file_put_contents($debug_log, "REQUEST_URI: " . ($_SERVER['REQUEST_URI'] ?? 'unknown') . "\n", FILE_APPEND);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    file_put_contents($debug_log, "POST detected! Headers: " . json_encode(getallheaders()) . "\n", FILE_APPEND);
+}
+
 define('INCLUDED_FROM_PAGE', true);
 require_once '../config/database.php';
 require_once '../includes/auth.php';
@@ -85,7 +98,8 @@ $users = $db->select($usersQuery, $params);
 if ($users === false) { $users = []; }
 
 // Get roles for dropdown
-$roles = $db->select("SELECT * FROM roles WHERE status = 'active' ORDER BY role_name");
+$roles = $db->select("SELECT * FROM roles WHERE is_active = 1 ORDER BY role_name");
+if ($roles === false) { $roles = []; }
 
 // Get statistics with safe fallbacks
 $totalUsersRow = $db->selectOne("SELECT COUNT(*) as count FROM users");
@@ -154,6 +168,20 @@ function handleAjaxRequest() {
                 sendJsonResponse(false, 'Failed to update user status');
             }
             break;
+        
+        // NEW: support POST actions via AJAX
+        case 'add_user':
+            addUser();
+            break;
+        case 'edit_user':
+            editUser();
+            break;
+        case 'delete_user':
+            deleteUser();
+            break;
+        case 'bulk_action':
+            handleBulkAction();
+            break;
             
         default:
             sendJsonResponse(false, 'Invalid action');
@@ -187,6 +215,11 @@ function handlePostRequest() {
 function addUser() {
     global $db;
     
+    // Enhanced logging
+    $logFile = __DIR__ . '/adduser_log.txt';
+    file_put_contents($logFile, "\n=== addUser called at " . date('Y-m-d H:i:s') . " ===\n", FILE_APPEND);
+    file_put_contents($logFile, "POST data: " . json_encode($_POST) . "\n", FILE_APPEND);
+    
     try {
         // Validate input
         $firstName = sanitizeInput($_POST['first_name']);
@@ -196,6 +229,8 @@ function addUser() {
         $roleId = (int)$_POST['role_id'];
         $password = $_POST['password'];
         $status = isset($_POST['status']) ? $_POST['status'] : 'active';
+        
+        file_put_contents($logFile, "Processed data - firstName: $firstName, lastName: $lastName, email: $email, roleId: $roleId\n", FILE_APPEND);
         
         // Validation
         if (empty($firstName) || empty($lastName) || empty($email) || empty($password)) {
@@ -212,6 +247,8 @@ function addUser() {
             throw new Exception('Email already exists');
         }
         
+        file_put_contents($logFile, "Validation passed\n", FILE_APPEND);
+        
         // Hash password
         $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
         
@@ -222,25 +259,31 @@ function addUser() {
         }
         
         $db->beginTransaction();
+        file_put_contents($logFile, "Transaction started\n", FILE_APPEND);
         
         // Generate username from email
         $username = generateUsername($email);
         
-        // Insert user
-        $userData = [
-            'username' => $username,
-            'surname' => $lastName,
-            'other_name' => $firstName,
-            'email' => $email,
-            'phone' => $phone,
-            'password_hash' => $hashedPassword,
-            'role_id' => $roleId,
-            'is_active' => ($status === 'active'),
-            'created_at' => date('Y-m-d H:i:s'),
-            'updated_at' => date('Y-m-d H:i:s')
+        // Insert user - using correct column names from schema
+        $sql = "INSERT INTO users (username, surname, other_name, email, phone, password_hash, role_id, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        $params = [
+            $username, 
+            $lastName, 
+            $firstName, 
+            $email, 
+            $phone, 
+            $hashedPassword, 
+            $roleId, 
+            ($status === 'active' ? 1 : 0), 
+            date('Y-m-d H:i:s'), 
+            date('Y-m-d H:i:s')
         ];
         
-        $userId = $db->insert('users', $userData);
+        file_put_contents($logFile, "SQL: $sql\n", FILE_APPEND);
+        file_put_contents($logFile, "Params: " . json_encode($params) . "\n", FILE_APPEND);
+        
+        $userId = $db->insert($sql, $params);
+        file_put_contents($logFile, "Insert result - userId: " . ($userId ? $userId : 'FALSE') . "\n", FILE_APPEND);
 
         if (!$userId) {
             throw new Exception('Failed to create user');
@@ -248,38 +291,44 @@ function addUser() {
 
         // Create student record if role is student
         if ($roleId == 2 && $admissionNumber) {
-            $studentData = [
-                'user_id' => $userId,
-                'admission_number' => $admissionNumber,
-                'admission_date' => date('Y-m-d'),
-                'status' => 'Active'
-            ];
-            
-            $studentId = $db->insert('students', $studentData);
+            $studentId = $db->insert(
+                "INSERT INTO students (user_id, admission_number, admission_date, status) VALUES (?, ?, ?, ?)",
+                [$userId, $admissionNumber, date('Y-m-d'), 'Active']
+            );
+            file_put_contents($logFile, "Student record created: " . ($studentId ? $studentId : 'FALSE') . "\n", FILE_APPEND);
             if (!$studentId) {
                 throw new Exception('Failed to create student record');
             }
         }
         
         // Log audit trail
-        logAuditTrail('user_created', 'users', $userId, "User {$firstName} {$lastName} created");
+        logAuditTrail($_SESSION['user_id'] ?? null, 'user_created', 'users', $userId, null, [
+            'username' => $username,
+            'email' => $email,
+            'role_id' => $roleId
+        ]);
         
         $db->commit();
+        file_put_contents($logFile, "Transaction committed - User created successfully, ID: " . $userId . "\n", FILE_APPEND);
         
         if (isAjaxRequest()) {
             sendJsonResponse(true, 'User created successfully');
         } else {
-            setFlashMessage('User created successfully', 'success');
-            redirect('users.php');
+            redirectWithMessage('users.php', 'User created successfully', 'success');
         }
         
     } catch (Exception $e) {
-        $db->rollback();
+        file_put_contents($logFile, "ERROR: " . $e->getMessage() . "\n", FILE_APPEND);
+        file_put_contents($logFile, "Stack trace: " . $e->getTraceAsString() . "\n", FILE_APPEND);
+        
+        if (isset($db)) {
+            $db->rollback();
+        }
         
         if (isAjaxRequest()) {
             sendJsonResponse(false, $e->getMessage());
         } else {
-            setFlashMessage($e->getMessage(), 'error');
+            redirectWithMessage('users.php', $e->getMessage(), 'error');
         }
     }
 }
@@ -346,8 +395,7 @@ function editUser() {
         if (isAjaxRequest()) {
             sendJsonResponse(true, 'User updated successfully');
         } else {
-            setFlashMessage('User updated successfully', 'success');
-            redirect('users.php');
+            redirectWithMessage('users.php', 'User updated successfully', 'success');
         }
         
     } catch (Exception $e) {
@@ -356,7 +404,7 @@ function editUser() {
         if (isAjaxRequest()) {
             sendJsonResponse(false, $e->getMessage());
         } else {
-            setFlashMessage($e->getMessage(), 'error');
+            redirectWithMessage('users.php', $e->getMessage(), 'error');
         }
     }
 }
@@ -404,8 +452,7 @@ function deleteUser() {
         if (isAjaxRequest()) {
             sendJsonResponse(true, 'User deleted successfully');
         } else {
-            setFlashMessage('User deleted successfully', 'success');
-            redirect('users.php');
+            redirectWithMessage('users.php', 'User deleted successfully', 'success');
         }
         
     } catch (Exception $e) {
@@ -414,7 +461,7 @@ function deleteUser() {
         if (isAjaxRequest()) {
             sendJsonResponse(false, $e->getMessage());
         } else {
-            setFlashMessage($e->getMessage(), 'error');
+            redirectWithMessage('users.php', $e->getMessage(), 'error');
         }
     }
 }
@@ -472,8 +519,7 @@ function handleBulkAction() {
         if (isAjaxRequest()) {
             sendJsonResponse(true, $message);
         } else {
-            setFlashMessage($message, 'success');
-            redirect('users.php');
+            redirectWithMessage('users.php', $message, 'success');
         }
         
     } catch (Exception $e) {
@@ -482,7 +528,7 @@ function handleBulkAction() {
         if (isAjaxRequest()) {
             sendJsonResponse(false, $e->getMessage());
         } else {
-            setFlashMessage($e->getMessage(), 'error');
+            redirectWithMessage('users.php', $e->getMessage(), 'error');
         }
     }
 }
@@ -725,6 +771,16 @@ include '../includes/header.php';
     </div>
 </div>
 
+<!-- Flash Messages Display -->
+<?php 
+$flashMessage = getFlashMessage();
+if ($flashMessage): ?>
+<div class="alert alert-<?php echo $flashMessage['type'] === 'error' ? 'danger' : $flashMessage['type']; ?> alert-dismissible fade show" role="alert">
+    <?php echo htmlspecialchars($flashMessage['message']); ?>
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+<?php endif; ?>
+
 <!-- Add User Modal -->
 <div class="modal fade" id="addUserModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
@@ -733,7 +789,9 @@ include '../includes/header.php';
                 <h5 class="modal-title">Add New User</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="addUserForm" class="needs-validation" novalidate>
+            <form id="addUserForm" method="post" action="users.php" class="needs-validation" novalidate>
+                <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
+                <input type="hidden" name="action" value="add_user">
                 <div class="modal-body">
                     <div class="row">
                         <div class="col-md-6">
@@ -829,6 +887,8 @@ include '../includes/header.php';
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form id="editUserForm" class="needs-validation" novalidate>
+                <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
+                <input type="hidden" name="action" value="edit_user">
                 <input type="hidden" name="user_id" id="editUserId">
                 <div class="modal-body">
                     <div class="row">
@@ -1029,6 +1089,120 @@ $(document).ready(function() {
                 }
             });
         }
+    });
+    
+    // Ensure Add User Form always submits via AJAX
+    $('#addUserForm').off('submit').on('submit', function(e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        
+        const form = this;
+        
+        // Validate form first
+        if (!form.checkValidity()) {
+            $(form).addClass('was-validated');
+            return false;
+        }
+        
+        const formData = new FormData(form);
+        
+        // Show loading
+        if (typeof showLoading === 'function') {
+            showLoading();
+        }
+        
+        // AJAX request with required headers
+        fetch('users.php', {
+            method: 'POST',
+            headers: { 
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: formData
+        })
+        .then(response => response.json())
+        .then(function(data) {
+            if (typeof hideLoading === 'function') {
+                hideLoading();
+            }
+            
+            if (data.success) {
+                if (typeof showToast === 'function') {
+                    showToast(data.message || 'User created successfully', 'success');
+                }
+                $('#addUserModal').modal('hide');
+                // Reset form
+                form.reset();
+                $(form).removeClass('was-validated');
+                // Reload page after short delay
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                if (typeof showToast === 'function') {
+                    showToast(data.message || 'An error occurred', 'error');
+                }
+            }
+        })
+        .catch(function(error) {
+            if (typeof hideLoading === 'function') {
+                hideLoading();
+            }
+            if (typeof showToast === 'function') {
+                showToast('Network error occurred', 'error');
+            }
+            console.error('AJAX Error:', error);
+        });
+        
+        return false;
+    });
+
+    // Password visibility toggle (works for both add and edit modals)
+    $(document).off('click', '.toggle-password').on('click', '.toggle-password', function() {
+        const targetSelector = $(this).data('target');
+        const passwordField = $(targetSelector);
+        const icon = $(this).find('i');
+        if (passwordField.attr('type') === 'password') {
+            passwordField.attr('type', 'text');
+            icon.removeClass('fa-eye').addClass('fa-eye-slash');
+        } else {
+            passwordField.attr('type', 'password');
+            icon.removeClass('fa-eye-slash').addClass('fa-eye');
+        }
+    });
+
+    // Generate password button handler
+    $(document).off('click', '.generate-password-btn').on('click', '.generate-password-btn', function() {
+        const targetSelector = $(this).data('target');
+        const passwordField = $(targetSelector);
+        
+        // Use global utility if available, else fallback simple generator
+        let password = (typeof generateSecurePassword === 'function')
+            ? generateSecurePassword(12)
+            : (function(len){
+                const charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*';
+                let pwd = '';
+                for (let i = 0; i < len; i++) {
+                    pwd += charset.charAt(Math.floor(Math.random() * charset.length));
+                }
+                return pwd;
+            })(12);
+        
+        passwordField.val(password);
+        
+        // Ensure the eye icon reflects visible state briefly to show the generated password
+        const toggleButton = $(`.toggle-password[data-target="${targetSelector}"]`);
+        const toggleIcon = toggleButton.find('i');
+        passwordField.attr('type', 'text');
+        toggleIcon.removeClass('fa-eye').addClass('fa-eye-slash');
+        
+        // After 3 seconds, hide it back (user can keep it visible by clicking the eye again)
+        setTimeout(function() {
+            // Only revert if the field is still text and toggle hasn't been clicked again
+            if (passwordField.attr('type') === 'text') {
+                passwordField.attr('type', 'password');
+                toggleIcon.removeClass('fa-eye-slash').addClass('fa-eye');
+            }
+        }, 3000);
+        
+        showToast('Password generated successfully', 'success');
     });
 });
 

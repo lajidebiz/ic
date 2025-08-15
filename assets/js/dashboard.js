@@ -157,9 +157,16 @@ function initializeDataTables() {
 
 // Initialize form handlers
 function initializeFormHandlers() {
-    // Add User Form
-    $('#addUserForm').on('submit', function(e) {
+    // Add User Form - ensure AJAX submission only
+    $(document).off('submit', '#addUserForm').on('submit', '#addUserForm', function(e) {
         e.preventDefault();
+        e.stopImmediatePropagation();
+        
+        // Validate form first
+        if (!this.checkValidity()) {
+            $(this).addClass('was-validated');
+            return false;
+        }
         
         const formData = new FormData(this);
         formData.append('action', 'add_user');
@@ -167,9 +174,17 @@ function initializeFormHandlers() {
         submitFormData('users.php', formData, function(response) {
             if (response.success) {
                 $('#addUserModal').modal('hide');
+                // Reset form
+                $('#addUserForm')[0].reset();
+                $('#addUserForm').removeClass('was-validated');
                 location.reload();
             }
+        }, function(error) {
+            // Error callback - toast will be shown by submitFormData
+            console.error('Add user error:', error);
         });
+        
+        return false;
     });
     
     // Edit User Form
@@ -274,13 +289,38 @@ function initializeSidebarToggle() {
 function submitFormData(url, formData, successCallback, errorCallback) {
     showLoading();
     
+    // Utility to retrieve CSRF token from meta tag or hidden input
+    function getCSRFToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta && meta.content) return meta.content;
+        const input = document.querySelector('input[name="csrf_token"]');
+        if (input && input.value) return input.value;
+        return '';
+    }
+    
+    // Ensure CSRF token is present either as header or form field
+    const csrfToken = getCSRFToken();
+    if (csrfToken && !formData.has('csrf_token')) {
+        formData.append('csrf_token', csrfToken);
+    }
+    
+    // Build headers object with required AJAX header
+    const headers = {
+        'X-Requested-With': 'XMLHttpRequest'  // Critical for isAjaxRequest() detection
+    };
+    
+    // Add CSRF token to headers if available
+    if (csrfToken) {
+        headers['X-CSRF-Token'] = csrfToken;
+    }
+    
     $.ajax({
         url: url,
         type: 'POST',
         data: formData,
         processData: false,
         contentType: false,
-        dataType: 'json',
+        headers: headers,
         success: function(response) {
             hideLoading();
             
@@ -300,6 +340,7 @@ function submitFormData(url, formData, successCallback, errorCallback) {
             hideLoading();
             showToast('Network error occurred', 'error');
             console.error('AJAX Error:', error);
+            console.error('Response:', xhr.responseText);
             if (typeof errorCallback === 'function') {
                 errorCallback({success: false, message: 'Network error'});
             }

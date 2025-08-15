@@ -1,0 +1,58 @@
+
+=== addUser called at 2025-08-15 12:56:01 ===
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+Processed data - firstName: test, lastName: 01, email: root, roleId: 4
+ERROR: Invalid email format
+Stack trace: #0 C:\wamp64\www\ic\admin\users.php(198): addUser()
+#1 C:\wamp64\www\ic\admin\users.php(44): handlePostRequest()
+#2 {main}
+
+=== addUser called at 2025-08-15 13:02:04 ===
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+Processed data - firstName: test, lastName: 01, email: root, roleId: 4
+ERROR: Invalid email format
+Stack trace: #0 C:\wamp64\www\ic\admin\users.php(198): addUser()
+#1 C:\wamp64\www\ic\admin\users.php(44): handlePostRequest()
+#2 {main}
+
+=== addUser called at 2025-08-15 13:49:55 ===
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+Processed data - firstName: test, lastName: 01, email: root, roleId: 4
+ERROR: Invalid email format
+Stack trace: #0 C:\wamp64\www\ic\admin\users.php(198): addUser()
+#1 C:\wamp64\www\ic\admin\users.php(44): handlePostRequest()
+#2 {main}
+
+=== addUser called at 2025-08-15 13:52:53 ===
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+Processed data - firstName: test, lastName: 01, email: root, roleId: 4
+ERROR: Invalid email format
+Stack trace: #0 C:\wamp64\www\ic\admin\users.php(198): addUser()
+#1 C:\wamp64\www\ic\admin\users.php(44): handlePostRequest()
+#2 {main}
+
+=== addUser called at 2025-08-15 14:00:14 ===
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"","status":"active","password":"test123"}
+Processed data - firstName: test, lastName: 01, email: root, roleId: 0
+ERROR: Invalid email format
+Stack trace: #0 C:\wamp64\www\ic\admin\users.php(198): addUser()
+#1 C:\wamp64\www\ic\admin\users.php(44): handlePostRequest()
+#2 {main}
+
+=== addUser called at 2025-08-15 14:29:01 ===
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+Processed data - firstName: test, lastName: 01, email: root, roleId: 4
+ERROR: Invalid email format
+Stack trace: #0 C:\wamp64\www\ic\admin\users.php(198): addUser()
+#1 C:\wamp64\www\ic\admin\users.php(44): handlePostRequest()
+#2 {main}
+
+=== addUser called at 2025-08-15 14:36:50 ===
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"superadmin@eksu-international.edu.ng","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+Processed data - firstName: test, lastName: 01, email: superadmin@eksu-international.edu.ng, roleId: 4
+Validation passed
+Transaction started
+SQL: INSERT INTO users (username, surname, other_name, email, phone, password_hash, role_id, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+Params: ["superadmin","01","test","superadmin@eksu-international.edu.ng","078473483748347","$2y$10$xJBUUsXwcjFNvhv2bGEtSOGXsU\/WFBUAAwEd.oQo7P5pGN0jhXjAW",4,1,"2025-08-15 14:36:50","2025-08-15 14:36:50"]
+Insert result - userId: 2
+Transaction committed - User created successfully, ID: 2

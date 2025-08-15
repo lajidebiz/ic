@@ -1,0 +1,152 @@
+
+=== New Request at 2025-08-15 12:50:51 ===
+REQUEST_METHOD: POST
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"","status":"active","password":"test123"}
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+POST detected! Headers: {"Host":"localhost","Connection":"keep-alive","Content-Length":"177","Pragma":"no-cache","Cache-Control":"no-cache","sec-ch-ua":"\"Not;A=Brand\";v=\"99\", \"Microsoft Edge\";v=\"139\", \"Chromium\";v=\"139\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","Upgrade-Insecure-Requests":"1","User-Agent":"Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/139.0.0.0 Safari\/537.36 Edg\/139.0.0.0","Origin":"http:\/\/localhost","Content-Type":"application\/x-www-form-urlencoded","Accept":"text\/html,application\/xhtml+xml,application\/xml;q=0.9,image\/avif,image\/webp,image\/apng,*\/*;q=0.8,application\/signed-exchange;v=b3;q=0.7","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document","Referer":"http:\/\/localhost\/ic\/admin\/users.php","Accept-Encoding":"gzip, deflate, br, zstd","Accept-Language":"en-US,en;q=0.9","Cookie":"PHPSESSID=cbciqki09eulatek9s8qjofkj6"}
+
+=== New Request at 2025-08-15 12:55:39 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 12:56:01 ===
+REQUEST_METHOD: POST
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+POST detected! Headers: {"Host":"localhost","Connection":"keep-alive","Content-Length":"194","Cache-Control":"max-age=0","sec-ch-ua":"\"Not;A=Brand\";v=\"99\", \"Microsoft Edge\";v=\"139\", \"Chromium\";v=\"139\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","Origin":"http:\/\/localhost","Content-Type":"application\/x-www-form-urlencoded","Upgrade-Insecure-Requests":"1","User-Agent":"Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/139.0.0.0 Safari\/537.36 Edg\/139.0.0.0","Accept":"text\/html,application\/xhtml+xml,application\/xml;q=0.9,image\/avif,image\/webp,image\/apng,*\/*;q=0.8,application\/signed-exchange;v=b3;q=0.7","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document","Referer":"http:\/\/localhost\/ic\/admin\/users.php","Accept-Encoding":"gzip, deflate, br, zstd","Accept-Language":"en-US,en;q=0.9","Cookie":"PHPSESSID=cbciqki09eulatek9s8qjofkj6"}
+
+=== New Request at 2025-08-15 13:01:49 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 13:02:04 ===
+REQUEST_METHOD: POST
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+POST detected! Headers: {"Host":"localhost","Connection":"keep-alive","Content-Length":"194","Cache-Control":"max-age=0","sec-ch-ua":"\"Not;A=Brand\";v=\"99\", \"Microsoft Edge\";v=\"139\", \"Chromium\";v=\"139\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","Origin":"http:\/\/localhost","Content-Type":"application\/x-www-form-urlencoded","Upgrade-Insecure-Requests":"1","User-Agent":"Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/139.0.0.0 Safari\/537.36 Edg\/139.0.0.0","Accept":"text\/html,application\/xhtml+xml,application\/xml;q=0.9,image\/avif,image\/webp,image\/apng,*\/*;q=0.8,application\/signed-exchange;v=b3;q=0.7","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document","Referer":"http:\/\/localhost\/ic\/admin\/users.php","Accept-Encoding":"gzip, deflate, br, zstd","Accept-Language":"en-US,en;q=0.9","Cookie":"PHPSESSID=cbciqki09eulatek9s8qjofkj6"}
+
+=== New Request at 2025-08-15 13:41:55 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 13:49:37 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 13:49:55 ===
+REQUEST_METHOD: POST
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+POST detected! Headers: {"Host":"localhost","Connection":"keep-alive","Content-Length":"194","Cache-Control":"max-age=0","sec-ch-ua":"\"Not;A=Brand\";v=\"99\", \"Microsoft Edge\";v=\"139\", \"Chromium\";v=\"139\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","Origin":"http:\/\/localhost","Content-Type":"application\/x-www-form-urlencoded","Upgrade-Insecure-Requests":"1","User-Agent":"Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/139.0.0.0 Safari\/537.36 Edg\/139.0.0.0","Accept":"text\/html,application\/xhtml+xml,application\/xml;q=0.9,image\/avif,image\/webp,image\/apng,*\/*;q=0.8,application\/signed-exchange;v=b3;q=0.7","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document","Referer":"http:\/\/localhost\/ic\/admin\/users.php","Accept-Encoding":"gzip, deflate, br, zstd","Accept-Language":"en-US,en;q=0.9","Cookie":"PHPSESSID=cbciqki09eulatek9s8qjofkj6"}
+
+=== New Request at 2025-08-15 13:52:53 ===
+REQUEST_METHOD: POST
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+POST detected! Headers: {"Host":"localhost","Connection":"keep-alive","Content-Length":"194","Pragma":"no-cache","Cache-Control":"no-cache","sec-ch-ua":"\"Not;A=Brand\";v=\"99\", \"Microsoft Edge\";v=\"139\", \"Chromium\";v=\"139\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","Upgrade-Insecure-Requests":"1","User-Agent":"Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/139.0.0.0 Safari\/537.36 Edg\/139.0.0.0","Origin":"http:\/\/localhost","Content-Type":"application\/x-www-form-urlencoded","Accept":"text\/html,application\/xhtml+xml,application\/xml;q=0.9,image\/avif,image\/webp,image\/apng,*\/*;q=0.8,application\/signed-exchange;v=b3;q=0.7","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document","Referer":"http:\/\/localhost\/ic\/admin\/users.php","Accept-Encoding":"gzip, deflate, br, zstd","Accept-Language":"en-US,en;q=0.9","Cookie":"PHPSESSID=cbciqki09eulatek9s8qjofkj6"}
+
+=== New Request at 2025-08-15 13:52:53 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 13:53:00 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 13:59:58 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 14:00:14 ===
+REQUEST_METHOD: POST
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"","status":"active","password":"test123"}
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+POST detected! Headers: {"Host":"localhost","Connection":"keep-alive","Content-Length":"193","Cache-Control":"max-age=0","sec-ch-ua":"\"Not;A=Brand\";v=\"99\", \"Microsoft Edge\";v=\"139\", \"Chromium\";v=\"139\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","Origin":"http:\/\/localhost","Content-Type":"application\/x-www-form-urlencoded","Upgrade-Insecure-Requests":"1","User-Agent":"Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/139.0.0.0 Safari\/537.36 Edg\/139.0.0.0","Accept":"text\/html,application\/xhtml+xml,application\/xml;q=0.9,image\/avif,image\/webp,image\/apng,*\/*;q=0.8,application\/signed-exchange;v=b3;q=0.7","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document","Referer":"http:\/\/localhost\/ic\/admin\/users.php","Accept-Encoding":"gzip, deflate, br, zstd","Accept-Language":"en-US,en;q=0.9","Cookie":"PHPSESSID=cbciqki09eulatek9s8qjofkj6"}
+
+=== New Request at 2025-08-15 14:00:14 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 14:22:18 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 14:22:31 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+REQUEST_URI: /ic/admin/users.php?csrf_token=f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24&action=add_user&first_name=test&last_name=01&email=root&phone=078473483748347&role_id=4&status=active&password=test123
+
+=== New Request at 2025-08-15 14:27:50 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+REQUEST_URI: /ic/admin/users.php?csrf_token=f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24&action=add_user&first_name=test&last_name=01&email=root&phone=078473483748347&role_id=4&status=active&password=test123
+
+=== New Request at 2025-08-15 14:28:45 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+REQUEST_URI: /ic/admin/users.php?csrf_token=f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24&action=add_user&first_name=test&last_name=01&email=root&phone=078473483748347&role_id=4&status=active&password=test123
+
+=== New Request at 2025-08-15 14:28:47 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 14:28:48 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 14:29:01 ===
+REQUEST_METHOD: POST
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"root","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+POST detected! Headers: {"Host":"localhost","Connection":"keep-alive","Content-Length":"194","Cache-Control":"max-age=0","sec-ch-ua":"\"Not;A=Brand\";v=\"99\", \"Microsoft Edge\";v=\"139\", \"Chromium\";v=\"139\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","Origin":"http:\/\/localhost","Content-Type":"application\/x-www-form-urlencoded","Upgrade-Insecure-Requests":"1","User-Agent":"Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/139.0.0.0 Safari\/537.36 Edg\/139.0.0.0","Accept":"text\/html,application\/xhtml+xml,application\/xml;q=0.9,image\/avif,image\/webp,image\/apng,*\/*;q=0.8,application\/signed-exchange;v=b3;q=0.7","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document","Referer":"http:\/\/localhost\/ic\/admin\/users.php","Accept-Encoding":"gzip, deflate, br, zstd","Accept-Language":"en-US,en;q=0.9","Cookie":"PHPSESSID=cbciqki09eulatek9s8qjofkj6"}
+
+=== New Request at 2025-08-15 14:29:01 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-15 14:36:50 ===
+REQUEST_METHOD: POST
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"01","email":"superadmin@eksu-international.edu.ng","phone":"078473483748347","role_id":"4","status":"active","password":"test123"}
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+POST detected! Headers: {"Host":"localhost","Connection":"keep-alive","Content-Length":"228","Cache-Control":"max-age=0","sec-ch-ua":"\"Not;A=Brand\";v=\"99\", \"Microsoft Edge\";v=\"139\", \"Chromium\";v=\"139\"","sec-ch-ua-mobile":"?0","sec-ch-ua-platform":"\"Windows\"","Origin":"http:\/\/localhost","Content-Type":"application\/x-www-form-urlencoded","Upgrade-Insecure-Requests":"1","User-Agent":"Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/139.0.0.0 Safari\/537.36 Edg\/139.0.0.0","Accept":"text\/html,application\/xhtml+xml,application\/xml;q=0.9,image\/avif,image\/webp,image\/apng,*\/*;q=0.8,application\/signed-exchange;v=b3;q=0.7","Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"navigate","Sec-Fetch-User":"?1","Sec-Fetch-Dest":"document","Referer":"http:\/\/localhost\/ic\/admin\/users.php","Accept-Encoding":"gzip, deflate, br, zstd","Accept-Language":"en-US,en;q=0.9","Cookie":"PHPSESSID=cbciqki09eulatek9s8qjofkj6"}
+
+=== New Request at 2025-08-15 14:36:50 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php

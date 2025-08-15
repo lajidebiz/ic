@@ -117,17 +117,30 @@ class Database {
     }
     
     /**
+     * Check if a transaction is active
+     */
+    public function inTransaction() {
+        return $this->pdo->inTransaction();
+    }
+    
+    /**
      * Commit transaction
      */
     public function commit() {
-        return $this->pdo->commit();
+        if ($this->pdo->inTransaction()) {
+            return $this->pdo->commit();
+        }
+        return false;
     }
     
     /**
      * Rollback transaction
      */
     public function rollback() {
-        return $this->pdo->rollback();
+        if ($this->pdo->inTransaction()) {
+            return $this->pdo->rollback();
+        }
+        return false;
     }
 }
 

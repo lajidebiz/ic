@@ -20,6 +20,9 @@ $logoUrl = getSystemSetting('logo_url', 'assets/images/logo.png');
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo isset($pageTitle) ? htmlspecialchars($pageTitle) . ' - ' : ''; ?><?php echo htmlspecialchars($schoolName); ?></title>
     
+    <!-- CSRF Token -->
+    <meta name="csrf-token" content="<?php echo generateCSRFToken(); ?>">
+    
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Font Awesome -->

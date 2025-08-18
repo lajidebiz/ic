@@ -70,8 +70,11 @@ if ($roleFilter > 0) {
 }
 
 if (!empty($statusFilter)) {
-    $whereConditions[] = "u.status = ?";
-    $params[] = $statusFilter;
+    if ($statusFilter === 'active') {
+        $whereConditions[] = "u.is_active = 1";
+    } elseif ($statusFilter === 'inactive') {
+        $whereConditions[] = "u.is_active = 0";
+    }
 }
 
 $whereClause = !empty($whereConditions) ? 'WHERE ' . implode(' AND ', $whereConditions) : '';
@@ -84,27 +87,27 @@ $totalPages = max(1, (int)ceil($totalUsers / $limit));
 
 // Get users
 $usersQuery = "
-    SELECT u.*, r.role_name, r.role_color,
-           CONCAT(u.surname, ' ', u.other_name) as full_name,
-           DATE_FORMAT(u.created_at, '%M %d, %Y') as formatted_date
-    FROM users u 
-    LEFT JOIN roles r ON u.role_id = r.role_id 
-    {$whereClause}
-    ORDER BY u.created_at DESC 
-    LIMIT {$limit} OFFSET {$offset}
-";
+        SELECT u.*, r.role_name,
+               CONCAT(u.surname, ' ', u.other_name) as full_name,
+               DATE_FORMAT(u.created_at, '%M %d, %Y') as formatted_date
+        FROM users u 
+        LEFT JOIN roles r ON u.role_id = r.role_id 
+        {$whereClause}
+        ORDER BY u.created_at DESC 
+        LIMIT {$limit} OFFSET {$offset}
+    ";
 
 $users = $db->select($usersQuery, $params);
 if ($users === false) { $users = []; }
 
 // Get roles for dropdown
-$roles = $db->select("SELECT * FROM roles WHERE is_active = 1 ORDER BY role_name");
+$roles = $db->select("SELECT * FROM roles ORDER BY role_name");
 if ($roles === false) { $roles = []; }
 
 // Get statistics with safe fallbacks
 $totalUsersRow = $db->selectOne("SELECT COUNT(*) as count FROM users");
-$activeUsersRow = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE status = 'active'");
-$inactiveUsersRow = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE status = 'inactive'");
+$activeUsersRow = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE is_active = 1");
+$inactiveUsersRow = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE is_active = 0");
 $recentRegsRow = $db->selectOne("SELECT COUNT(*) as count FROM users WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)");
 
 $stats = [
@@ -150,14 +153,30 @@ function handleAjaxRequest() {
             sendJsonResponse(true, '', ['exists' => $exists]);
             break;
             
+        case 'check_username':
+            $username = isset($_GET['username']) ? $_GET['username'] : '';
+            $userId = (int)(isset($_GET['user_id']) ? $_GET['user_id'] : 0);
+            
+            $query = "SELECT COUNT(*) as count FROM users WHERE username = ?";
+            $params = [$username];
+            
+            if ($userId > 0) {
+                $query .= " AND user_id != ?";
+                $params[] = $userId;
+            }
+            
+            $exists = $db->selectOne($query, $params)['count'] > 0;
+            sendJsonResponse(true, '', ['exists' => $exists]);
+            break;
+            
         case 'toggle_status':
             $userId = (int)$_POST['user_id'];
             $currentStatus = $_POST['current_status'];
-            $newStatus = $currentStatus === 'active' ? 'inactive' : 'active';
+            $newStatus = $currentStatus == 1 ? 0 : 1;
             
             $result = $db->update(
                 'users',
-                ['status' => $newStatus, 'updated_at' => date('Y-m-d H:i:s')],
+                ['is_active' => $newStatus, 'updated_at' => date('Y-m-d H:i:s')],
                 ['user_id' => $userId]
             );
             
@@ -229,22 +248,34 @@ function addUser() {
         $roleId = (int)$_POST['role_id'];
         $password = $_POST['password'];
         $status = isset($_POST['status']) ? $_POST['status'] : 'active';
+        $isActive = ($status === 'active') ? 1 : 0;
+        $usernameInput = sanitizeInput($_POST['username'] ?? '');
         
-        file_put_contents($logFile, "Processed data - firstName: $firstName, lastName: $lastName, email: $email, roleId: $roleId\n", FILE_APPEND);
+        file_put_contents($logFile, "Processed data - firstName: $firstName, lastName: $lastName, email: $email, roleId: $roleId, usernameInput: $usernameInput\n", FILE_APPEND);
         
         // Validation
-        if (empty($firstName) || empty($lastName) || empty($email) || empty($password)) {
+        if (empty($firstName) || empty($lastName) || empty($email) || empty($password) || empty($usernameInput)) {
             throw new Exception('All required fields must be filled');
         }
         
         if (!isValidEmail($email)) {
-            throw new Exception('Invalid email format');
+            throw new Exception('Please enter a valid email address.');
+        }
+        
+        if (!preg_match('/^[A-Za-z0-9._-]{3,30}$/', $usernameInput)) {
+            throw new Exception('Please choose a valid username (3-30 characters: letters, numbers, dots, underscores, hyphens).');
         }
         
         // Check if email already exists
         $existingUser = $db->selectOne("SELECT user_id FROM users WHERE email = ?", [$email]);
         if ($existingUser) {
-            throw new Exception('Email already exists');
+            throw new Exception('This email is already registered.');
+        }
+        
+        // Check if username already exists
+        $existingUsername = $db->selectOne("SELECT user_id FROM users WHERE username = ?", [$usernameInput]);
+        if ($existingUsername) {
+            throw new Exception('This username is already taken. Please choose another.');
         }
         
         file_put_contents($logFile, "Validation passed\n", FILE_APPEND);
@@ -261,8 +292,8 @@ function addUser() {
         $db->beginTransaction();
         file_put_contents($logFile, "Transaction started\n", FILE_APPEND);
         
-        // Generate username from email
-        $username = generateUsername($email);
+        // Use provided username
+        $username = $usernameInput;
         
         // Insert user - using correct column names from schema
         $sql = "INSERT INTO users (username, surname, other_name, email, phone, password_hash, role_id, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
@@ -274,7 +305,7 @@ function addUser() {
             $phone, 
             $hashedPassword, 
             $roleId, 
-            ($status === 'active' ? 1 : 0), 
+            $isActive, 
             date('Y-m-d H:i:s'), 
             date('Y-m-d H:i:s')
         ];
@@ -312,9 +343,9 @@ function addUser() {
         file_put_contents($logFile, "Transaction committed - User created successfully, ID: " . $userId . "\n", FILE_APPEND);
         
         if (isAjaxRequest()) {
-            sendJsonResponse(true, 'User created successfully');
+            sendJsonResponse(true, "User {$firstName} {$lastName} was created successfully.");
         } else {
-            redirectWithMessage('users.php', 'User created successfully', 'success');
+            redirectWithMessage('users.php', "User {$firstName} {$lastName} was created successfully.", 'success');
         }
         
     } catch (Exception $e) {
@@ -344,14 +375,20 @@ function editUser() {
         $phone = sanitizeInput(isset($_POST['phone']) ? $_POST['phone'] : '');
         $roleId = (int)$_POST['role_id'];
         $status = isset($_POST['status']) ? $_POST['status'] : 'active';
+        $isActive = ($status === 'active') ? 1 : 0;
+        $usernameInput = sanitizeInput($_POST['username'] ?? '');
         
         // Validation
-        if (empty($firstName) || empty($lastName) || empty($email)) {
+        if (empty($firstName) || empty($lastName) || empty($email) || empty($usernameInput)) {
             throw new Exception('All required fields must be filled');
         }
         
         if (!isValidEmail($email)) {
-            throw new Exception('Invalid email format');
+            throw new Exception('Please enter a valid email address.');
+        }
+        
+        if (!preg_match('/^[A-Za-z0-9._-]{3,30}$/', $usernameInput)) {
+            throw new Exception('Please choose a valid username (3-30 characters: letters, numbers, dots, underscores, hyphens).');
         }
         
         // Check if email already exists for other users
@@ -360,19 +397,29 @@ function editUser() {
             [$email, $userId]
         );
         if ($existingUser) {
-            throw new Exception('Email already exists');
+            throw new Exception('This email is already registered.');
+        }
+        
+        // Check if username already exists for other users
+        $existingUsername = $db->selectOne(
+            "SELECT user_id FROM users WHERE username = ? AND user_id != ?",
+            [$usernameInput, $userId]
+        );
+        if ($existingUsername) {
+            throw new Exception('This username is already taken. Please choose another.');
         }
         
         $db->beginTransaction();
         
         // Update user data
         $userData = [
-            'surname' => $firstName,
-            'other_name' => $lastName,
+            'surname' => $lastName,
+            'other_name' => $firstName,
             'email' => $email,
             'phone' => $phone,
             'role_id' => $roleId,
-            'status' => $status,
+            'is_active' => $isActive,
+            'username' => $usernameInput,
             'updated_at' => date('Y-m-d H:i:s')
         ];
         
@@ -393,9 +440,9 @@ function editUser() {
         $db->commit();
         
         if (isAjaxRequest()) {
-            sendJsonResponse(true, 'User updated successfully');
+            sendJsonResponse(true, "User {$firstName} {$lastName} was updated successfully.");
         } else {
-            redirectWithMessage('users.php', 'User updated successfully', 'success');
+            redirectWithMessage('users.php', "User {$firstName} {$lastName} was updated successfully.", 'success');
         }
         
     } catch (Exception $e) {
@@ -485,7 +532,7 @@ function handleBulkAction() {
         switch ($action) {
             case 'activate':
                 $db->query(
-                    "UPDATE users SET status = 'active', updated_at = NOW() WHERE user_id IN ({$placeholders})",
+                    "UPDATE users SET is_active = 1, updated_at = NOW() WHERE user_id IN ({$placeholders})",
                     $userIds
                 );
                 $message = 'Selected users activated successfully';
@@ -493,7 +540,7 @@ function handleBulkAction() {
                 
             case 'deactivate':
                 $db->query(
-                    "UPDATE users SET status = 'inactive', updated_at = NOW() WHERE user_id IN ({$placeholders})",
+                    "UPDATE users SET is_active = 0, updated_at = NOW() WHERE user_id IN ({$placeholders})",
                     $userIds
                 );
                 $message = 'Selected users deactivated successfully';
@@ -501,7 +548,7 @@ function handleBulkAction() {
                 
             case 'delete':
                 $db->query(
-                    "UPDATE users SET status = 'deleted', updated_at = NOW() WHERE user_id IN ({$placeholders}) AND user_id != 1",
+                    "UPDATE users SET is_active = 0, updated_at = NOW() WHERE user_id IN ({$placeholders}) AND user_id != 1",
                     $userIds
                 );
                 $message = 'Selected users deleted successfully';
@@ -712,7 +759,7 @@ include '../includes/header.php';
                                             <?php endif; ?>
                                             <div>
                                                 <div class="fw-semibold"><?php echo htmlspecialchars($user['full_name']); ?></div>
-                                                <?php if ($user['admission_number']): ?>
+                                                <?php if (isset($user['admission_number']) && $user['admission_number']): ?>
                                                     <small class="text-muted"><?php echo htmlspecialchars($user['admission_number']); ?></small>
                                                 <?php endif; ?>
                                             </div>
@@ -721,17 +768,17 @@ include '../includes/header.php';
                                     <td><?php echo htmlspecialchars($user['email']); ?></td>
                                     <td><?php echo htmlspecialchars($user['phone'] ?: 'N/A'); ?></td>
                                     <td>
-                                        <span class="badge" style="background-color: <?php echo $user['role_color'] ?: '#6c757d'; ?>">
+                                        <span class="badge" style="background-color: #6c757d;">
                                             <?php echo htmlspecialchars($user['role_name']); ?>
                                         </span>
                                     </td>
                                     <td>
                                         <button type="button" class="btn btn-sm toggle-status-btn
-                                                <?php echo $user['status'] === 'active' ? 'btn-success' : 'btn-warning'; ?>"
+                                                <?php echo $user['is_active'] == 1 ? 'btn-success' : 'btn-warning'; ?>"
                                                 data-user-id="<?php echo $user['user_id']; ?>"
-                                                data-current-status="<?php echo $user['status']; ?>">
-                                            <i class="fas fa-<?php echo $user['status'] === 'active' ? 'check' : 'pause'; ?> me-1"></i>
-                                            <?php echo ucfirst($user['status']); ?>
+                                                data-current-status="<?php echo $user['is_active']; ?>">
+                                            <i class="fas fa-<?php echo $user['is_active'] == 1 ? 'check' : 'pause'; ?> me-1"></i>
+                                            <?php echo $user['is_active'] == 1 ? 'Active' : 'Inactive'; ?>
                                         </button>
                                     </td>
                                     <td>
@@ -793,7 +840,8 @@ if ($flashMessage): ?>
                 <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
                 <input type="hidden" name="action" value="add_user">
                 <div class="modal-body">
-                    <div class="row">
+                    <div id="addUserFormAlert" class="alert d-none" role="alert"></div>
+                     <div class="row">
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label class="form-label">First Name *</label>
@@ -813,16 +861,51 @@ if ($flashMessage): ?>
                     <div class="row">
                         <div class="col-md-6">
                             <div class="mb-3">
-                                <label class="form-label">Email Address *</label>
-                                <input type="email" class="form-control" name="email" required>
-                                <div class="invalid-feedback">Please provide a valid email address.</div>
+                                <label class="form-label">Username *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-at"></i></span>
+                                    <input type="text" class="form-control" name="username" id="addUserUsername" required 
+                                           pattern="[A-Za-z0-9._-]{3,30}$"
+                                           title="Username must be 3-30 characters long and contain only letters, numbers, dots, underscores, or hyphens">
+                                    <div class="valid-feedback">
+                                        <i class="fas fa-check-circle text-success"></i> Username looks good!
+                                    </div>
+                                    <div class="invalid-feedback">
+                                        <i class="fas fa-exclamation-triangle text-danger"></i> Please provide a valid username (3-30 characters).
+                                    </div>
+                                </div>
+                                <div id="usernameFeedback" class="form-text"></div>
                             </div>
                         </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Email Address *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-envelope"></i></span>
+                                    <input type="email" class="form-control" name="email" id="addUserEmail" required 
+                                           pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
+                                           title="Please enter a valid email address">
+                                    <div class="valid-feedback">
+                                        <i class="fas fa-check-circle text-success"></i> Email looks good!
+                                    </div>
+                                    <div class="invalid-feedback">
+                                        <i class="fas fa-exclamation-triangle text-danger"></i> Please provide a valid email address.
+                                    </div>
+                                </div>
+                                <div id="emailFeedback" class="form-text"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label class="form-label">Phone Number</label>
                                 <input type="tel" class="form-control" name="phone">
                             </div>
+                        </div>
+                        <div class="col-md-6">
+                            <!-- Empty column for spacing -->
                         </div>
                     </div>
                     
@@ -891,7 +974,8 @@ if ($flashMessage): ?>
                 <input type="hidden" name="action" value="edit_user">
                 <input type="hidden" name="user_id" id="editUserId">
                 <div class="modal-body">
-                    <div class="row">
+                    <div id="editUserFormAlert" class="alert d-none" role="alert"></div>
+                     <div class="row">
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label class="form-label">First Name *</label>
@@ -911,17 +995,50 @@ if ($flashMessage): ?>
                     <div class="row">
                         <div class="col-md-6">
                             <div class="mb-3">
-                                <label class="form-label">Email Address *</label>
-                                <input type="email" class="form-control" name="email" id="editEmail" required>
-                                <div class="invalid-feedback">Please provide a valid email address.</div>
+                                <label class="form-label">Username *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-at"></i></span>
+                                    <input type="text" class="form-control" name="username" id="editUsername" required
+                                           pattern="[A-Za-z0-9._-]{3,30}$"
+                                           title="Username must be 3-30 characters long and contain only letters, numbers, dots, underscores, or hyphens">
+                                    <div class="valid-feedback">
+                                        <i class="fas fa-check-circle text-success"></i> Username looks good!
+                                    </div>
+                                    <div class="invalid-feedback">
+                                        <i class="fas fa-exclamation-triangle text-danger"></i> Please provide a valid username (3-30 characters).
+                                    </div>
+                                </div>
+                                <div id="editUsernameFeedback" class="form-text"></div>
                             </div>
                         </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Email Address *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-envelope"></i></span>
+                                    <input type="email" class="form-control" name="email" id="editEmail" required
+                                           pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
+                                           title="Please enter a valid email address">
+                                    <div class="valid-feedback">
+                                        <i class="fas fa-check-circle text-success"></i> Email looks good!
+                                    </div>
+                                    <div class="invalid-feedback">
+                                        <i class="fas fa-exclamation-triangle text-danger"></i> Please provide a valid email address.
+                                    </div>
+                                </div>
+                                <div id="editEmailFeedback" class="form-text"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label class="form-label">Phone Number</label>
                                 <input type="tel" class="form-control" name="phone" id="editPhone">
                             </div>
                         </div>
+                        <div class="col-md-6"></div>
                     </div>
                     
                     <div class="row">
@@ -977,6 +1094,38 @@ if ($flashMessage): ?>
 
 <script>
 $(document).ready(function() {
+    // Top-of-form alert helpers
+    function showFormAlert(selector, message, type = 'info') {
+        const $alert = $(selector);
+        if (!$alert.length) return;
+        $alert.removeClass('d-none alert-success alert-danger alert-warning alert-info');
+        let typeClass = 'alert-info';
+        if (type === 'success') typeClass = 'alert-success';
+        else if (type === 'error') typeClass = 'alert-danger';
+        else if (type === 'warning') typeClass = 'alert-warning';
+        $alert.addClass(typeClass).html(message);
+        const $modalBody = $alert.closest('.modal-body');
+        if ($modalBody.length) { $modalBody.scrollTop(0); }
+    }
+
+    function clearFormAlert(selector) {
+        const $alert = $(selector);
+        if ($alert.length) {
+            $alert.addClass('d-none').removeClass('alert-success alert-danger alert-warning alert-info').empty();
+        }
+    }
+
+    // Reset alerts and validation state when modals open
+    $('#addUserModal').on('show.bs.modal', function() {
+        clearFormAlert('#addUserFormAlert');
+        $('#usernameFeedback, #emailFeedback').text('');
+        $(this).find('.is-valid, .is-invalid').removeClass('is-valid is-invalid');
+    });
+    $('#editUserModal').on('show.bs.modal', function() {
+        clearFormAlert('#editUserFormAlert');
+        $('#editUsernameFeedback, #editEmailFeedback').text('');
+        $(this).find('.is-valid, .is-invalid').removeClass('is-valid is-invalid');
+    });
     // Select all checkbox functionality
     $('#selectAll').on('change', function() {
         $('.user-checkbox').prop('checked', this.checked);
@@ -1033,10 +1182,10 @@ $(document).ready(function() {
     $('.toggle-status-btn').on('click', function() {
         const userId = $(this).data('user-id');
         const currentStatus = $(this).data('current-status');
-        const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
+        const newStatus = currentStatus == 1 ? 0 : 1;
         
         showConfirmation(
-            `Are you sure you want to ${newStatus === 'active' ? 'activate' : 'deactivate'} this user?`,
+            `Are you sure you want to ${newStatus == 1 ? 'activate' : 'deactivate'} this user?`,
             function() {
                 const formData = new FormData();
                 formData.append('action', 'toggle_status');
@@ -1055,40 +1204,178 @@ $(document).ready(function() {
     // Edit user form submission
     $('#editUserForm').on('submit', function(e) {
         e.preventDefault();
-        
-        const formData = new FormData(this);
+        const form = this;
+        const formData = new FormData(form);
         formData.append('action', 'edit_user');
-        
-        submitFormData('users.php', formData, function(response) {
-            if (response.success) {
-                $('#editUserModal').modal('hide');
-                location.reload();
+
+        // Show loading if available
+        if (typeof showLoading === 'function') showLoading();
+
+        fetch('users.php', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: formData
+        })
+        .then(r => r.json())
+        .then(function(resp){
+            if (typeof hideLoading === 'function') hideLoading();
+            if (resp.success) {
+                showFormAlert('#editUserFormAlert', resp.message || 'User updated successfully', 'success');
+                setTimeout(function(){
+                    $('#editUserModal').modal('hide');
+                    location.reload();
+                }, 800);
+            } else {
+                showFormAlert('#editUserFormAlert', resp.message || 'An error occurred', 'error');
             }
+        })
+        .catch(function(err){
+            if (typeof hideLoading === 'function') hideLoading();
+            showFormAlert('#editUserFormAlert', 'Network error occurred', 'error');
+            console.error('AJAX Error:', err);
         });
     });
     
-    // Email validation on blur
-    $('input[name="email"]').on('blur', function() {
-        const email = $(this).val();
-        const userId = $('#editUserId').val() || 0;
-        
-        if (email && isValidEmail(email)) {
-            $.ajax({
-                url: 'users.php',
-                type: 'GET',
-                data: {
-                    action: 'check_email',
-                    email: email,
-                    user_id: userId
-                },
-                dataType: 'json',
-                success: function(response) {
-                    if (response.success && response.data.exists) {
-                        showToast('Email already exists', 'warning');
+    // Email validation on blur handled by debounced checker below
+    
+    // Real-time email validation with debounced uniqueness check
+    function debounce(fn, delay = 500) {
+        let timer; return function(...args) {
+            clearTimeout(timer);
+            const ctx = this;
+            timer = setTimeout(() => fn.apply(ctx, args), delay);
+        };
+    }
+    
+    function updateEmailFeedback($input, message = '', state = '') {
+        const isEdit = $input.attr('id') === 'editEmail';
+        const feedbackSelector = isEdit ? '#editEmailFeedback' : '#emailFeedback';
+        const $feedback = $(feedbackSelector);
+        $feedback.text(message || '');
+        $feedback.removeClass('text-success text-danger text-warning');
+        if (state === 'success') $feedback.addClass('text-success');
+        if (state === 'error') $feedback.addClass('text-danger');
+        if (state === 'warning') $feedback.addClass('text-warning');
+    }
+    
+    function validateEmailFormat($input) {
+        const val = $input.val().trim();
+        const valid = isValidEmail(val);
+        $input.toggleClass('is-valid', valid);
+        $input.toggleClass('is-invalid', !valid && val.length > 0);
+        if (!valid && val.length > 0) {
+            updateEmailFeedback($input, 'Please enter a valid email address.', 'error');
+        } else if (valid) {
+            updateEmailFeedback($input, 'Email format looks good.', 'success');
+        } else {
+            updateEmailFeedback($input, '');
+        }
+        return valid;
+    }
+    
+    const checkEmailAvailability = debounce(function($input) {
+        const email = $input.val().trim();
+        if (!isValidEmail(email)) return; // only check if format valid
+        const userId = ($input.attr('id') === 'editEmail') ? ($('#editUserId').val() || 0) : 0;
+        $.ajax({
+            url: 'users.php',
+            type: 'GET',
+            data: { action: 'check_email', email: email, user_id: userId },
+            dataType: 'json',
+            success: function(response) {
+                if (response.success && response.data && response.data.exists) {
+                    $input.addClass('is-invalid').removeClass('is-valid');
+                    updateEmailFeedback($input, 'This email is already registered. Please use a different one.', 'warning');
+                } else {
+                    // Only mark as valid if format is valid
+                    if (isValidEmail(email)) {
+                        $input.addClass('is-valid').removeClass('is-invalid');
+                        updateEmailFeedback($input, 'Email is available.', 'success');
                     }
                 }
-            });
+            }
+        });
+    }, 500);
+    
+    $('#addUserEmail, #editEmail').on('input', function() {
+        validateEmailFormat($(this));
+        checkEmailAvailability($(this));
+    }).on('blur', function() {
+        validateEmailFormat($(this));
+        checkEmailAvailability($(this));
+    });
+
+    // Username validation and uniqueness check
+    function isValidUsername(username) {
+        return /^[A-Za-z0-9._-]{3,30}$/.test(username);
+    }
+
+    function updateUsernameFeedback($input, message = '', state = '') {
+        const isEdit = $input.attr('id') === 'editUsername';
+        const feedbackSelector = isEdit ? '#editUsernameFeedback' : '#usernameFeedback';
+        const $feedback = $(feedbackSelector);
+        $feedback.text(message || '');
+        $feedback.removeClass('text-success text-danger text-warning');
+        if (state === 'success') $feedback.addClass('text-success');
+        if (state === 'error') $feedback.addClass('text-danger');
+        if (state === 'warning') $feedback.addClass('text-warning');
+    }
+
+    const checkUsernameAvailability = debounce(function($input) {
+        const username = $input.val().trim();
+        if (!isValidUsername(username)) return;
+        const userId = ($input.attr('id') === 'editUsername') ? ($('#editUserId').val() || 0) : 0;
+        $.ajax({
+            url: 'users.php',
+            type: 'GET',
+            data: { action: 'check_username', username: username, user_id: userId },
+            dataType: 'json',
+            success: function(response) {
+                if (response.success && response.data && response.data.exists) {
+                    $input.addClass('is-invalid').removeClass('is-valid');
+                    updateUsernameFeedback($input, 'This username is already taken. Please choose another.', 'warning');
+                } else {
+                    $input.addClass('is-valid').removeClass('is-invalid');
+                    updateUsernameFeedback($input, 'Username is available.', 'success');
+                }
+            }
+        });
+    }, 500);
+
+    $('#addUserUsername, #editUsername').on('input', function() {
+        const $this = $(this);
+        const value = $this.val().trim();
+        const valid = isValidUsername(value);
+        $this.toggleClass('is-valid', valid);
+        $this.toggleClass('is-invalid', !valid && value.length > 0);
+        if (!valid && value.length > 0) {
+            updateUsernameFeedback($this, 'Username must be 3-30 characters and can include letters, numbers, dots, underscores, or hyphens.', 'error');
+            return;
+        } else if (valid) {
+            updateUsernameFeedback($this, 'Username format looks good.', 'success');
+        } else {
+            updateUsernameFeedback($this, '');
         }
+        checkUsernameAvailability($this);
+    }).on('blur', function() {
+        checkUsernameAvailability($(this));
+    });
+
+    // Ensure Edit modal populates username
+    $(document).on('click', '.edit-user-btn', function() {
+        const userId = $(this).data('user-id');
+        $.get('users.php', { action: 'get_user', user_id: userId }, function(resp) {
+            if (resp.success && resp.data) {
+                $('#editUserId').val(resp.data.user_id);
+                $('#editFirstName').val(resp.data.surname || '');
+                $('#editLastName').val(resp.data.other_name || '');
+                $('#editEmail').val(resp.data.email || '');
+                $('#editPhone').val(resp.data.phone || '');
+                $('#editRole').val(resp.data.role_id || '');
+                $('#editStatus').val(resp.data.status || 'active');
+                $('#editUsername').val(resp.data.username || '');
+            }
+        }, 'json');
     });
     
     // Ensure Add User Form always submits via AJAX
@@ -1126,28 +1413,25 @@ $(document).ready(function() {
             }
             
             if (data.success) {
-                if (typeof showToast === 'function') {
-                    showToast(data.message || 'User created successfully', 'success');
-                }
-                $('#addUserModal').modal('hide');
-                // Reset form
-                form.reset();
-                $(form).removeClass('was-validated');
-                // Reload page after short delay
-                setTimeout(() => location.reload(), 1000);
+                showFormAlert('#addUserFormAlert', data.message || 'User created successfully', 'success');
+                // Keep the modal open briefly so the user can see the message
+                setTimeout(function(){
+                    $('#addUserModal').modal('hide');
+                    // Reset form
+                    form.reset();
+                    $(form).removeClass('was-validated');
+                    // Reload page after short delay
+                    setTimeout(() => location.reload(), 300);
+                }, 800);
             } else {
-                if (typeof showToast === 'function') {
-                    showToast(data.message || 'An error occurred', 'error');
-                }
+                showFormAlert('#addUserFormAlert', data.message || 'An error occurred', 'error');
             }
         })
         .catch(function(error) {
             if (typeof hideLoading === 'function') {
                 hideLoading();
             }
-            if (typeof showToast === 'function') {
-                showToast('Network error occurred', 'error');
-            }
+            showFormAlert('#addUserFormAlert', 'Network error occurred', 'error');
             console.error('AJAX Error:', error);
         });
         
@@ -1202,7 +1486,15 @@ $(document).ready(function() {
             }
         }, 3000);
         
-        showToast('Password generated successfully', 'success');
+        const $modal = $(this).closest('.modal');
+        let alertSelector = '#addUserFormAlert';
+        if ($modal.length && $modal.attr('id') === 'editUserModal') {
+            alertSelector = '#editUserFormAlert';
+        } else if ($modal.length && $modal.attr('id') === 'addUserModal') {
+            alertSelector = '#addUserFormAlert';
+        }
+        showFormAlert(alertSelector, 'Password generated successfully', 'success');
+        setTimeout(function(){ clearFormAlert(alertSelector); }, 1500);
     });
 });
 

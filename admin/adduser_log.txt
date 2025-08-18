@@ -56,3 +56,13 @@ SQL: INSERT INTO users (username, surname, other_name, email, phone, password_ha
 Params: ["superadmin","01","test","superadmin@eksu-international.edu.ng","078473483748347","$2y$10$xJBUUsXwcjFNvhv2bGEtSOGXsU\/WFBUAAwEd.oQo7P5pGN0jhXjAW",4,1,"2025-08-15 14:36:50","2025-08-15 14:36:50"]
 Insert result - userId: 2
 Transaction committed - User created successfully, ID: 2
+
+=== addUser called at 2025-08-15 14:58:28 ===
+POST data: {"csrf_token":"f921165a4ff490ad64ce5d6e959195f40b9764bed02f55f98a94c07103c36d24","action":"add_user","first_name":"test","last_name":"02","email":"superadmin@e.edu.ng","phone":"48223043083840","role_id":"","status":"active","password":"test123"}
+Processed data - firstName: test, lastName: 02, email: superadmin@e.edu.ng, roleId: 0
+Validation passed
+Transaction started
+SQL: INSERT INTO users (username, surname, other_name, email, phone, password_hash, role_id, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+Params: ["superadmin1","02","test","superadmin@e.edu.ng","48223043083840","$2y$10$BPM3O5WPgHgRZyySvU.Fuesc0S4PnTk4VpkT1KkKM1yLm.PzYv7UW",0,1,"2025-08-15 14:58:28","2025-08-15 14:58:28"]
+Insert result - userId: 3
+Transaction committed - User created successfully, ID: 3

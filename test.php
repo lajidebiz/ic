@@ -290,13 +290,13 @@ foreach ($files as $name => $path) {
                                 <li>Update database credentials in <code>config/database.php</code></li>
                                 <li>Create the uploads directory: <code>mkdir uploads uploads/profiles</code></li>
                                 <li>Set proper permissions: <code>chmod 755 uploads</code></li>
-                                <li>Access the login page: <a href="auth/login.php" class="alert-link">auth/login.php</a></li>
+                                <li>Access the login page: <a href="/ic/auth/login.php" class="alert-link">/ic/auth/login.php</a></li>
                             </ol>
                         </div>
                     </div>
                     
                     <div class="action-buttons text-center">
-                        <a href="auth/login.php" class="btn btn-wine btn-lg me-3">
+                        <a href="/ic/auth/login.php" class="btn btn-wine btn-lg me-3">
                             <i class="fas fa-sign-in-alt me-2"></i>Go to Login
                         </a>
                         <a href="admin/dashboard.php" class="btn btn-outline-light btn-lg">

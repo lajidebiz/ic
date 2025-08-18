@@ -143,7 +143,7 @@ $logoUrl = getSystemSetting('logo_url', 'assets/images/logo.png');
                                 <i class="fas fa-cog me-2"></i>Settings
                             </a></li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="../auth/logout.php">
+                            <li><a class="dropdown-item" href="/ic/auth/logout.php">
                                 <i class="fas fa-sign-out-alt me-2"></i>Logout
                             </a></li>
                         </ul>

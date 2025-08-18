@@ -788,6 +788,7 @@ include '../includes/header.php';
                                         <div class="btn-group" role="group">
                                             <button type="button" class="btn btn-sm btn-outline-primary edit-user-btn"
                                                     data-user-id="<?php echo $user['user_id']; ?>" 
+                                                    onclick="handleEditUser(<?php echo $user['user_id']; ?>)"
                                                     data-bs-toggle="tooltip" title="Edit User">
                                                 <i class="fas fa-edit"></i>
                                             </button>
@@ -795,6 +796,7 @@ include '../includes/header.php';
                                                 <button type="button" class="btn btn-sm btn-outline-danger delete-user-btn"
                                                         data-user-id="<?php echo $user['user_id']; ?>"
                                                         data-user-name="<?php echo htmlspecialchars($user['full_name']); ?>"
+                                                        onclick="handleDeleteUser(<?php echo $user['user_id']; ?>, '<?php echo htmlspecialchars($user['full_name'], ENT_QUOTES); ?>')"
                                                         data-bs-toggle="tooltip" title="Delete User">
                                                     <i class="fas fa-trash"></i>
                                                 </button>
@@ -1093,317 +1095,65 @@ if ($flashMessage): ?>
 </div>
 
 <script>
-$(document).ready(function() {
-    // Top-of-form alert helpers
-    function showFormAlert(selector, message, type = 'info') {
-        const $alert = $(selector);
-        if (!$alert.length) return;
-        $alert.removeClass('d-none alert-success alert-danger alert-warning alert-info');
-        let typeClass = 'alert-info';
-        if (type === 'success') typeClass = 'alert-success';
-        else if (type === 'error') typeClass = 'alert-danger';
-        else if (type === 'warning') typeClass = 'alert-warning';
-        $alert.addClass(typeClass).html(message);
-        const $modalBody = $alert.closest('.modal-body');
-        if ($modalBody.length) { $modalBody.scrollTop(0); }
-    }
-
-    function clearFormAlert(selector) {
-        const $alert = $(selector);
-        if ($alert.length) {
-            $alert.addClass('d-none').removeClass('alert-success alert-danger alert-warning alert-info').empty();
-        }
-    }
-
-    // Reset alerts and validation state when modals open
-    $('#addUserModal').on('show.bs.modal', function() {
-        clearFormAlert('#addUserFormAlert');
-        $('#usernameFeedback, #emailFeedback').text('');
-        $(this).find('.is-valid, .is-invalid').removeClass('is-valid is-invalid');
-    });
-    $('#editUserModal').on('show.bs.modal', function() {
-        clearFormAlert('#editUserFormAlert');
-        $('#editUsernameFeedback, #editEmailFeedback').text('');
-        $(this).find('.is-valid, .is-invalid').removeClass('is-valid is-invalid');
-    });
-    // Select all checkbox functionality
-    $('#selectAll').on('change', function() {
-        $('.user-checkbox').prop('checked', this.checked);
-    });
+// Explicit button handlers for edit and delete operations
+function handleEditUser(userId) {
+    console.log('Edit button clicked for user:', userId);
     
-    // Individual checkbox change
-    $('.user-checkbox').on('change', function() {
-        const totalCheckboxes = $('.user-checkbox').length;
-        const checkedCheckboxes = $('.user-checkbox:checked').length;
-        
-        $('#selectAll').prop('checked', totalCheckboxes === checkedCheckboxes);
-        $('#selectAll').prop('indeterminate', checkedCheckboxes > 0 && checkedCheckboxes < totalCheckboxes);
-    });
+    // Show loading state
+    if (typeof showLoading === 'function') {
+        showLoading();
+    }
     
-    // Bulk action form submission
-    $('#bulkActionForm').on('submit', function(e) {
-        e.preventDefault();
-        
-        const action = $('select[name="bulk_action"]').val();
-        const selectedUsers = $('.user-checkbox:checked').length;
-        
-        if (!action) {
-            showToast('Please select an action', 'warning');
-            return;
+    // Fetch user data
+    $.get('users.php', { action: 'get_user', user_id: userId }, function(resp) {
+        if (typeof hideLoading === 'function') {
+            hideLoading();
         }
         
-        if (selectedUsers === 0) {
-            showToast('Please select at least one user', 'warning');
-            return;
-        }
-        
-        const actionText = action.charAt(0).toUpperCase() + action.slice(1);
-        showConfirmation(
-            `Are you sure you want to ${action} ${selectedUsers} selected user(s)?`,
-            function() {
-                const formData = new FormData();
-                formData.append('action', 'bulk_action');
-                formData.append('bulk_action', action);
-                
-                $('.user-checkbox:checked').each(function() {
-                    formData.append('user_ids[]', $(this).val());
-                });
-                
-                submitFormData('users.php', formData, function(response) {
-                    if (response.success) {
-                        location.reload();
-                    }
-                });
-            }
-        );
-    });
-    
-    // Toggle user status
-    $('.toggle-status-btn').on('click', function() {
-        const userId = $(this).data('user-id');
-        const currentStatus = $(this).data('current-status');
-        const newStatus = currentStatus == 1 ? 0 : 1;
-        
-        showConfirmation(
-            `Are you sure you want to ${newStatus == 1 ? 'activate' : 'deactivate'} this user?`,
-            function() {
-                const formData = new FormData();
-                formData.append('action', 'toggle_status');
-                formData.append('user_id', userId);
-                formData.append('current_status', currentStatus);
-                
-                submitFormData('users.php', formData, function(response) {
-                    if (response.success) {
-                        location.reload();
-                    }
-                });
-            }
-        );
-    });
-    
-    // Edit user form submission
-    $('#editUserForm').on('submit', function(e) {
-        e.preventDefault();
-        const form = this;
-        const formData = new FormData(form);
-        formData.append('action', 'edit_user');
-
-        // Show loading if available
-        if (typeof showLoading === 'function') showLoading();
-
-        fetch('users.php', {
-            method: 'POST',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            body: formData
-        })
-        .then(r => r.json())
-        .then(function(resp){
-            if (typeof hideLoading === 'function') hideLoading();
-            if (resp.success) {
-                showFormAlert('#editUserFormAlert', resp.message || 'User updated successfully', 'success');
-                setTimeout(function(){
-                    $('#editUserModal').modal('hide');
-                    location.reload();
-                }, 800);
-            } else {
-                showFormAlert('#editUserFormAlert', resp.message || 'An error occurred', 'error');
-            }
-        })
-        .catch(function(err){
-            if (typeof hideLoading === 'function') hideLoading();
-            showFormAlert('#editUserFormAlert', 'Network error occurred', 'error');
-            console.error('AJAX Error:', err);
-        });
-    });
-    
-    // Email validation on blur handled by debounced checker below
-    
-    // Real-time email validation with debounced uniqueness check
-    function debounce(fn, delay = 500) {
-        let timer; return function(...args) {
-            clearTimeout(timer);
-            const ctx = this;
-            timer = setTimeout(() => fn.apply(ctx, args), delay);
-        };
-    }
-    
-    function updateEmailFeedback($input, message = '', state = '') {
-        const isEdit = $input.attr('id') === 'editEmail';
-        const feedbackSelector = isEdit ? '#editEmailFeedback' : '#emailFeedback';
-        const $feedback = $(feedbackSelector);
-        $feedback.text(message || '');
-        $feedback.removeClass('text-success text-danger text-warning');
-        if (state === 'success') $feedback.addClass('text-success');
-        if (state === 'error') $feedback.addClass('text-danger');
-        if (state === 'warning') $feedback.addClass('text-warning');
-    }
-    
-    function validateEmailFormat($input) {
-        const val = $input.val().trim();
-        const valid = isValidEmail(val);
-        $input.toggleClass('is-valid', valid);
-        $input.toggleClass('is-invalid', !valid && val.length > 0);
-        if (!valid && val.length > 0) {
-            updateEmailFeedback($input, 'Please enter a valid email address.', 'error');
-        } else if (valid) {
-            updateEmailFeedback($input, 'Email format looks good.', 'success');
+        if (resp.success && resp.data) {
+            // Populate edit modal
+            $('#editUserId').val(resp.data.user_id);
+            $('#editFirstName').val(resp.data.surname || '');
+            $('#editLastName').val(resp.data.other_name || '');
+            $('#editEmail').val(resp.data.email || '');
+            $('#editPhone').val(resp.data.phone || '');
+            $('#editRole').val(resp.data.role_id || '');
+            $('#editStatus').val(resp.data.is_active == 1 ? 'active' : 'inactive');
+            $('#editUsername').val(resp.data.username || '');
+            
+            // Show modal
+            $('#editUserModal').modal('show');
         } else {
-            updateEmailFeedback($input, '');
+            alert('Error loading user data: ' + (resp.message || 'Unknown error'));
         }
-        return valid;
-    }
-    
-    const checkEmailAvailability = debounce(function($input) {
-        const email = $input.val().trim();
-        if (!isValidEmail(email)) return; // only check if format valid
-        const userId = ($input.attr('id') === 'editEmail') ? ($('#editUserId').val() || 0) : 0;
-        $.ajax({
-            url: 'users.php',
-            type: 'GET',
-            data: { action: 'check_email', email: email, user_id: userId },
-            dataType: 'json',
-            success: function(response) {
-                if (response.success && response.data && response.data.exists) {
-                    $input.addClass('is-invalid').removeClass('is-valid');
-                    updateEmailFeedback($input, 'This email is already registered. Please use a different one.', 'warning');
-                } else {
-                    // Only mark as valid if format is valid
-                    if (isValidEmail(email)) {
-                        $input.addClass('is-valid').removeClass('is-invalid');
-                        updateEmailFeedback($input, 'Email is available.', 'success');
-                    }
-                }
-            }
-        });
-    }, 500);
-    
-    $('#addUserEmail, #editEmail').on('input', function() {
-        validateEmailFormat($(this));
-        checkEmailAvailability($(this));
-    }).on('blur', function() {
-        validateEmailFormat($(this));
-        checkEmailAvailability($(this));
-    });
-
-    // Username validation and uniqueness check
-    function isValidUsername(username) {
-        return /^[A-Za-z0-9._-]{3,30}$/.test(username);
-    }
-
-    function updateUsernameFeedback($input, message = '', state = '') {
-        const isEdit = $input.attr('id') === 'editUsername';
-        const feedbackSelector = isEdit ? '#editUsernameFeedback' : '#usernameFeedback';
-        const $feedback = $(feedbackSelector);
-        $feedback.text(message || '');
-        $feedback.removeClass('text-success text-danger text-warning');
-        if (state === 'success') $feedback.addClass('text-success');
-        if (state === 'error') $feedback.addClass('text-danger');
-        if (state === 'warning') $feedback.addClass('text-warning');
-    }
-
-    const checkUsernameAvailability = debounce(function($input) {
-        const username = $input.val().trim();
-        if (!isValidUsername(username)) return;
-        const userId = ($input.attr('id') === 'editUsername') ? ($('#editUserId').val() || 0) : 0;
-        $.ajax({
-            url: 'users.php',
-            type: 'GET',
-            data: { action: 'check_username', username: username, user_id: userId },
-            dataType: 'json',
-            success: function(response) {
-                if (response.success && response.data && response.data.exists) {
-                    $input.addClass('is-invalid').removeClass('is-valid');
-                    updateUsernameFeedback($input, 'This username is already taken. Please choose another.', 'warning');
-                } else {
-                    $input.addClass('is-valid').removeClass('is-invalid');
-                    updateUsernameFeedback($input, 'Username is available.', 'success');
-                }
-            }
-        });
-    }, 500);
-
-    $('#addUserUsername, #editUsername').on('input', function() {
-        const $this = $(this);
-        const value = $this.val().trim();
-        const valid = isValidUsername(value);
-        $this.toggleClass('is-valid', valid);
-        $this.toggleClass('is-invalid', !valid && value.length > 0);
-        if (!valid && value.length > 0) {
-            updateUsernameFeedback($this, 'Username must be 3-30 characters and can include letters, numbers, dots, underscores, or hyphens.', 'error');
-            return;
-        } else if (valid) {
-            updateUsernameFeedback($this, 'Username format looks good.', 'success');
-        } else {
-            updateUsernameFeedback($this, '');
+    }, 'json').fail(function(xhr, status, error) {
+        if (typeof hideLoading === 'function') {
+            hideLoading();
         }
-        checkUsernameAvailability($this);
-    }).on('blur', function() {
-        checkUsernameAvailability($(this));
+        console.error('AJAX Error:', error);
+        alert('Failed to load user data. Please check your connection.');
     });
+}
 
-    // Ensure Edit modal populates username
-    $(document).on('click', '.edit-user-btn', function() {
-        const userId = $(this).data('user-id');
-        $.get('users.php', { action: 'get_user', user_id: userId }, function(resp) {
-            if (resp.success && resp.data) {
-                $('#editUserId').val(resp.data.user_id);
-                $('#editFirstName').val(resp.data.surname || '');
-                $('#editLastName').val(resp.data.other_name || '');
-                $('#editEmail').val(resp.data.email || '');
-                $('#editPhone').val(resp.data.phone || '');
-                $('#editRole').val(resp.data.role_id || '');
-                $('#editStatus').val(resp.data.status || 'active');
-                $('#editUsername').val(resp.data.username || '');
-            }
-        }, 'json');
-    });
+function handleDeleteUser(userId, userName) {
+    console.log('Delete button clicked for user:', userId, userName);
     
-    // Ensure Add User Form always submits via AJAX
-    $('#addUserForm').off('submit').on('submit', function(e) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        
-        const form = this;
-        
-        // Validate form first
-        if (!form.checkValidity()) {
-            $(form).addClass('was-validated');
-            return false;
-        }
-        
-        const formData = new FormData(form);
-        
+    if (confirm('Are you sure you want to delete "' + userName + '"? This action cannot be undone.')) {
         // Show loading
         if (typeof showLoading === 'function') {
             showLoading();
         }
         
-        // AJAX request with required headers
+        // Create form data
+        const formData = new FormData();
+        formData.append('action', 'delete_user');
+        formData.append('user_id', userId);
+        formData.append('csrf_token', document.querySelector('meta[name="csrf-token"]')?.content || '');
+        
+        // Send delete request
         fetch('users.php', {
             method: 'POST',
-            headers: { 
-                'X-Requested-With': 'XMLHttpRequest'
-            },
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
             body: formData
         })
         .then(response => response.json())
@@ -1413,90 +1163,38 @@ $(document).ready(function() {
             }
             
             if (data.success) {
-                showFormAlert('#addUserFormAlert', data.message || 'User created successfully', 'success');
-                // Keep the modal open briefly so the user can see the message
-                setTimeout(function(){
-                    $('#addUserModal').modal('hide');
-                    // Reset form
-                    form.reset();
-                    $(form).removeClass('was-validated');
-                    // Reload page after short delay
-                    setTimeout(() => location.reload(), 300);
-                }, 800);
+                alert('User "' + userName + '" has been deleted successfully.');
+                location.reload();
             } else {
-                showFormAlert('#addUserFormAlert', data.message || 'An error occurred', 'error');
+                alert('Error deleting user: ' + (data.message || 'Unknown error'));
             }
         })
         .catch(function(error) {
             if (typeof hideLoading === 'function') {
                 hideLoading();
             }
-            showFormAlert('#addUserFormAlert', 'Network error occurred', 'error');
-            console.error('AJAX Error:', error);
+            console.error('Delete Error:', error);
+            alert('Failed to delete user. Please check your connection.');
         });
-        
-        return false;
-    });
+    }
+}
 
-    // Password visibility toggle (works for both add and edit modals)
-    $(document).off('click', '.toggle-password').on('click', '.toggle-password', function() {
-        const targetSelector = $(this).data('target');
-        const passwordField = $(targetSelector);
-        const icon = $(this).find('i');
-        if (passwordField.attr('type') === 'password') {
-            passwordField.attr('type', 'text');
-            icon.removeClass('fa-eye').addClass('fa-eye-slash');
-        } else {
-            passwordField.attr('type', 'password');
-            icon.removeClass('fa-eye-slash').addClass('fa-eye');
-        }
+// Ensure jQuery is loaded before attaching event handlers
+$(document).ready(function() {
+    console.log('jQuery loaded, attaching event handlers...');
+    
+    // Also keep the existing jQuery handlers as fallback
+    $('.edit-user-btn').off('click').on('click', function() {
+        console.log('jQuery edit handler triggered');
+        handleEditUser($(this).data('user-id'));
     });
-
-    // Generate password button handler
-    $(document).off('click', '.generate-password-btn').on('click', '.generate-password-btn', function() {
-        const targetSelector = $(this).data('target');
-        const passwordField = $(targetSelector);
-        
-        // Use global utility if available, else fallback simple generator
-        let password = (typeof generateSecurePassword === 'function')
-            ? generateSecurePassword(12)
-            : (function(len){
-                const charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*';
-                let pwd = '';
-                for (let i = 0; i < len; i++) {
-                    pwd += charset.charAt(Math.floor(Math.random() * charset.length));
-                }
-                return pwd;
-            })(12);
-        
-        passwordField.val(password);
-        
-        // Ensure the eye icon reflects visible state briefly to show the generated password
-        const toggleButton = $(`.toggle-password[data-target="${targetSelector}"]`);
-        const toggleIcon = toggleButton.find('i');
-        passwordField.attr('type', 'text');
-        toggleIcon.removeClass('fa-eye').addClass('fa-eye-slash');
-        
-        // After 3 seconds, hide it back (user can keep it visible by clicking the eye again)
-        setTimeout(function() {
-            // Only revert if the field is still text and toggle hasn't been clicked again
-            if (passwordField.attr('type') === 'text') {
-                passwordField.attr('type', 'password');
-                toggleIcon.removeClass('fa-eye-slash').addClass('fa-eye');
-            }
-        }, 3000);
-        
-        const $modal = $(this).closest('.modal');
-        let alertSelector = '#addUserFormAlert';
-        if ($modal.length && $modal.attr('id') === 'editUserModal') {
-            alertSelector = '#editUserFormAlert';
-        } else if ($modal.length && $modal.attr('id') === 'addUserModal') {
-            alertSelector = '#addUserFormAlert';
-        }
-        showFormAlert(alertSelector, 'Password generated successfully', 'success');
-        setTimeout(function(){ clearFormAlert(alertSelector); }, 1500);
+    
+    $('.delete-user-btn').off('click').on('click', function() {
+        console.log('jQuery delete handler triggered');
+        handleDeleteUser($(this).data('user-id'), $(this).data('user-name'));
     });
 });
+</script>
 
 function isValidEmail(email) {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

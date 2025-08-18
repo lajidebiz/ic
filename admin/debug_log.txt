@@ -241,3 +241,93 @@ REQUEST_METHOD: GET
 POST data: []
 GET data: []
 REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 11:47:57 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 11:48:17 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"bulk_action":"delete","user_ids":["3"]}
+REQUEST_URI: /ic/admin/users.php?bulk_action=delete&user_ids%5B%5D=3
+
+=== New Request at 2025-08-18 11:48:58 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"ide_webview_request_time":"1755517738310"}
+REQUEST_URI: /admin/users.php?ide_webview_request_time=1755517738310
+
+=== New Request at 2025-08-18 11:50:56 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"ide_webview_request_time":"1755517856118"}
+REQUEST_URI: /admin/users.php?ide_webview_request_time=1755517856118
+
+=== New Request at 2025-08-18 11:53:25 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"bulk_action":"delete","user_ids":["3"]}
+REQUEST_URI: /ic/admin/users.php?bulk_action=delete&user_ids%5B%5D=3
+
+=== New Request at 2025-08-18 12:11:43 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 12:12:16 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 13:15:36 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 13:15:41 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"bulk_action":"delete","user_ids":["3"]}
+REQUEST_URI: /ic/admin/users.php?bulk_action=delete&user_ids%5B%5D=3
+
+=== New Request at 2025-08-18 13:16:15 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic//admin/users.php
+
+=== New Request at 2025-08-18 13:22:43 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /admin/users.php
+
+=== New Request at 2025-08-18 13:23:01 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"bulk_action":"deactivate","user_ids":["3","2"]}
+REQUEST_URI: /admin/users.php?bulk_action=deactivate&user_ids%5B%5D=3&user_ids%5B%5D=2
+
+=== New Request at 2025-08-18 13:31:49 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic//admin/users.php
+
+=== New Request at 2025-08-18 13:32:02 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic//admin/users.php
+
+=== New Request at 2025-08-18 13:44:23 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php

@@ -387,8 +387,75 @@ ADD COLUMN date_of_birth DATE,
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_username ON users(username);
 CREATE INDEX idx_users_role ON users(role_id);
+-- Ensure phone numbers are unique across users (allows multiple NULLs)
+ALTER TABLE users ADD UNIQUE KEY uniq_users_phone (phone);
 CREATE INDEX idx_login_history_user ON login_history(user_id);
 CREATE INDEX idx_audit_logs_user ON audit_logs(user_id);
 CREATE INDEX idx_audit_logs_action ON audit_logs(action);
 CREATE INDEX idx_sessions_user ON user_sessions(user_id);
 CREATE INDEX idx_students_admission ON students(admission_number);
+ALTER TABLE users ADD COLUMN (
+    current_level VARCHAR(20), -- "JSS 1", "SSS 2", etc.
+    graduation_year YEAR,
+    total_credits_earned INT DEFAULT 0,
+    gpa DECIMAL(3,2), -- Grade Point Average
+    class_rank INT,
+    scholarship_status ENUM('None', 'Partial', 'Full') DEFAULT 'None'
+);
+
+-- Assessment/Exam results
+CREATE TABLE assessments (
+    assessment_id INT PRIMARY KEY AUTO_INCREMENT,
+    course_id INT,
+    assessment_type ENUM('Quiz', 'Test', 'Exam', 'Assignment', 'Project'),
+    title VARCHAR(150),
+    max_score DECIMAL(5,2),
+    weight_percentage DECIMAL(5,2), -- How much this contributes to final grade
+    assessment_date DATE,
+    academic_year_id INT,
+    semester ENUM('First', 'Second', 'Third'),
+    created_by INT, -- teacher_id
+    FOREIGN KEY (course_id) REFERENCES courses(course_id),
+    FOREIGN KEY (academic_year_id) REFERENCES academic_years(year_id),
+    FOREIGN KEY (created_by) REFERENCES users(user_id)
+);
+
+ALTER TABLE users 
+ADD COLUMN gender ENUM('Male', 'Female', 'Other'),
+ADD COLUMN address TEXT,
+ADD COLUMN city VARCHAR(50),
+ADD COLUMN state VARCHAR(50),
+ADD COLUMN country VARCHAR(50) DEFAULT 'Nigeria',
+ADD COLUMN alternate_phone VARCHAR(20),
+ADD COLUMN emergency_contact_name VARCHAR(100),
+ADD COLUMN emergency_contact_phone VARCHAR(20),
+ADD COLUMN bio TEXT,
+ADD COLUMN qualifications TEXT,
+ADD COLUMN department VARCHAR(100),
+ADD COLUMN position VARCHAR(100),
+ADD COLUMN nationality VARCHAR(50) DEFAULT 'Nigerian',
+ADD COLUMN religion VARCHAR(50),
+ADD COLUMN blood_group VARCHAR(5),
+ADD COLUMN marital_status ENUM('Single', 'Married', 'Divorced', 'Widowed'),
+ADD COLUMN profile_completion_percentage TINYINT DEFAULT 0,
+ADD COLUMN profile_visibility ENUM('Public', 'Private', 'Limited') DEFAULT 'Limited',
+ADD COLUMN date_of_birth DATE;
+
+CREATE TABLE student_assessment_scores (
+    score_id INT PRIMARY KEY AUTO_INCREMENT,
+    student_id INT,
+    assessment_id INT,
+    score DECIMAL(5,2),
+    submitted_at TIMESTAMP,
+    graded_at TIMESTAMP,
+    graded_by INT, -- teacher_id
+    comments TEXT,
+    UNIQUE KEY unique_student_assessment (student_id, assessment_id),
+    FOREIGN KEY (student_id) REFERENCES students(student_id),
+    FOREIGN KEY (assessment_id) REFERENCES assessments(assessment_id),
+    FOREIGN KEY (graded_by) REFERENCES users(user_id)
+);
+
+ALTER TABLE users 
+ADD COLUMN date_of_birth DATE,
+-- ... rest of the columns

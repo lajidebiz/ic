@@ -331,3 +331,129 @@ REQUEST_METHOD: GET
 POST data: []
 GET data: []
 REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 13:54:07 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"ide_webview_request_time":"1755525247555"}
+REQUEST_URI: /admin/users.php?ide_webview_request_time=1755525247555
+
+=== New Request at 2025-08-18 13:57:03 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"action":"get_user","user_id":"1"}
+REQUEST_URI: /admin/users.php?action=get_user&user_id=1
+
+=== New Request at 2025-08-18 13:59:15 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"ide_webview_request_time":"1755525555319"}
+REQUEST_URI: /admin/users.php?ide_webview_request_time=1755525555319
+
+=== New Request at 2025-08-18 14:00:25 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /admin/users.php
+
+=== New Request at 2025-08-18 14:00:25 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"action":"get_user","user_id":"1"}
+REQUEST_URI: /admin/users.php?action=get_user&user_id=1
+
+=== New Request at 2025-08-18 14:05:36 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"action":"get_user","user_id":"1"}
+REQUEST_URI: /admin/users.php?action=get_user&user_id=1
+
+=== New Request at 2025-08-18 14:12:39 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"action":"get_user","user_id":"1"}
+REQUEST_URI: /admin/users.php?action=get_user&user_id=1
+
+=== New Request at 2025-08-18 15:04:49 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 15:05:06 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 15:05:28 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 15:07:39 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"ide_webview_request_time":"1755529658987"}
+REQUEST_URI: /admin/users.php?ide_webview_request_time=1755529658987
+
+=== New Request at 2025-08-18 15:12:04 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"action":"get_user","user_id":"1"}
+REQUEST_URI: /admin/users.php?action=get_user&user_id=1
+
+=== New Request at 2025-08-18 15:12:17 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"action":"get_user","user_id":"1"}
+REQUEST_URI: /admin/users.php?action=get_user&user_id=1
+
+=== New Request at 2025-08-18 15:12:50 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"ide_webview_request_time":"1755529970658"}
+REQUEST_URI: /admin/users.php?ide_webview_request_time=1755529970658
+
+=== New Request at 2025-08-18 15:13:30 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"action":"get_user","user_id":"1"}
+REQUEST_URI: /admin/users.php?action=get_user&user_id=1
+
+=== New Request at 2025-08-18 15:21:29 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php
+
+=== New Request at 2025-08-18 15:22:56 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"ide_webview_request_time":"1755530576530"}
+REQUEST_URI: /admin/users.php?ide_webview_request_time=1755530576530
+
+=== New Request at 2025-08-18 15:23:41 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"action":"get_user","user_id":"1"}
+REQUEST_URI: /admin/users.php?action=get_user&user_id=1
+
+=== New Request at 2025-08-18 15:24:33 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"ide_webview_request_time":"1755530673202"}
+REQUEST_URI: /admin/users.php?ide_webview_request_time=1755530673202
+
+=== New Request at 2025-08-18 15:25:13 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: {"action":"get_user","user_id":"1"}
+REQUEST_URI: /admin/users.php?action=get_user&user_id=1
+
+=== New Request at 2025-08-18 15:34:52 ===
+REQUEST_METHOD: GET
+POST data: []
+GET data: []
+REQUEST_URI: /ic/admin/users.php

@@ -249,3 +249,4 @@ $logoUrl = getSystemSetting('logo_url', 'assets/images/logo.png');
         <!-- Main content -->
         <main class="main-content">
             <div class="content-wrapper">
+                <div id="alertContainer" class="container-fluid mt-2"></div>

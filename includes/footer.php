@@ -50,12 +50,12 @@
         </div>
     </div>
     
-    <!-- Bootstrap 5 JS -->
+    <!-- Bootstrap 5 JS (allowed by CSP: jsDelivr) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- jQuery -->
-    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
-    <!-- Custom JS -->
+    <!-- Custom JS (no jQuery dependency for init) -->
     <script src="../assets/js/dashboard.js"></script>
+    <!-- jQuery (loaded last; allowed by CSP: cdnjs) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.0/jquery.min.js"></script>
     
     <script>
         // Global JavaScript functions

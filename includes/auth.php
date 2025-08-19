@@ -267,13 +267,21 @@ function checkSessionTimeout() {
  */
 function requireLogin() {
     if (!isLoggedIn() || !checkSessionTimeout()) {
+        // Determine the correct login path based on server configuration
+        $loginPath = '/ic/auth/login.php';
+        
+        // Check if running on development server (port 8082 or similar)
+        if (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] != '80' && $_SERVER['SERVER_PORT'] != '443') {
+            $loginPath = '/auth/login.php';
+        }
+        
         if (isAjaxRequest()) {
             http_response_code(401);
             header('Content-Type: application/json');
-            echo json_encode(['success' => false, 'message' => 'Authentication required', 'redirect' => '/ic/auth/login.php']);
+            echo json_encode(['success' => false, 'message' => 'Authentication required', 'redirect' => $loginPath]);
             exit();
         } else {
-            header('Location: /ic/auth/login.php');
+            header('Location: ' . $loginPath);
             exit();
         }
     }

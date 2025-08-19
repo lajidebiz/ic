@@ -1,6 +1,6 @@
 // Dashboard JavaScript - EKSU International College Portal
 
-$(document).ready(function() {
+document.addEventListener('DOMContentLoaded', function() {
     // Initialize dashboard
     initializeDashboard();
     
@@ -173,7 +173,8 @@ function initializeFormHandlers() {
         
         submitFormData('users.php', formData, function(response) {
             if (response.success) {
-                $('#addUserModal').modal('hide');
+                const addModalEl = document.getElementById('addUserModal');
+                bootstrap.Modal.getOrCreateInstance(addModalEl).hide();
                 // Reset form
                 $('#addUserForm')[0].reset();
                 $('#addUserForm').removeClass('was-validated');
@@ -188,23 +189,27 @@ function initializeFormHandlers() {
     });
     
     // Edit User Form
-    $(document).on('click', '.edit-user-btn', function() {
-        const userId = $(this).data('user-id');
-        loadUserData(userId);
-    });
-    
-    // Delete User
-    $(document).on('click', '.delete-user-btn', function() {
-        const userId = $(this).data('user-id');
-        const userName = $(this).data('user-name');
+    // Only initialize edit/delete handlers if we're NOT on the users.php page
+    if (window.location.pathname !== '/ic/admin/users.php' && !window.location.pathname.includes('users.php')) {
+        // Edit User
+        $(document).on('click', '.edit-user-btn', function() {
+            const userId = $(this).data('user-id');
+            loadUserData(userId);
+        });
         
-        showConfirmation(
-            `Are you sure you want to delete user "${userName}"? This action cannot be undone.`,
-            function() {
-                deleteUser(userId);
-            }
-        );
-    });
+        // Delete User
+        $(document).on('click', '.delete-user-btn', function() {
+            const userId = $(this).data('user-id');
+            const userName = $(this).data('user-name');
+            
+            showConfirmation(
+                `Are you sure you want to delete user "${userName}"? This action cannot be undone.`,
+                function() {
+                    deleteUser(userId);
+                }
+            );
+        });
+    }
     
     // Generate Password
     $('.generate-password-btn').on('click', function() {
@@ -362,7 +367,8 @@ function loadUserData(userId) {
             
             if (response.success) {
                 populateEditForm(response.data);
-                $('#editUserModal').modal('show');
+                const editModalEl = document.getElementById('editUserModal');
+                bootstrap.Modal.getOrCreateInstance(editModalEl).show();
             } else {
                 showToast(response.message || 'Failed to load user data', 'error');
             }
@@ -695,7 +701,9 @@ $(document).on('keydown', function(e) {
     
     // Escape to close modals
     if (e.key === 'Escape') {
-        $('.modal.show').modal('hide');
+        document.querySelectorAll('.modal.show').forEach(function(m){
+            bootstrap.Modal.getOrCreateInstance(m).hide();
+        });
     }
 });
 

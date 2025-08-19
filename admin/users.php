@@ -40,6 +40,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
             exit;
             
         case 'add_user':
+            $db->beginTransaction();
             try {
                 $firstName = trim($_POST['first_name'] ?? '');
                 $lastName = trim($_POST['last_name'] ?? '');
@@ -99,7 +100,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
                 );
                 
                 if ($result) {
-                    // Log audit trail and activity
+                    // Log audit trail and activity within the transaction
                     logAuditTrail($_SESSION['user_id'] ?? null, 'user_created', 'users', $result, null, [
                         'username' => $username,
                         'email' => $email,
@@ -109,12 +110,16 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
                     ]);
                     logActivity($_SESSION['user_id'] ?? null, 'User created', "Created user {$username} (#{$result})");
 
+                    $db->commit();
                     echo json_encode(['success' => true, 'message' => 'User added successfully']);
                 } else {
                     throw new Exception('Failed to add user');
                 }
                 
             } catch (Exception $e) {
+                if ($db->inTransaction()) {
+                    $db->rollback();
+                }
                 // Log failure
                 try {
                     $attempted = [
@@ -131,6 +136,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
             exit;
             
         case 'edit_user':
+            $db->beginTransaction();
             try {
                 $userId = (int)($_POST['user_id'] ?? 0);
                 $firstName = trim($_POST['first_name'] ?? '');
@@ -237,12 +243,16 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
                     logAuditTrail($_SESSION['user_id'] ?? null, 'user_updated', 'users', $userId, $oldUser, $newValues);
                     logActivity($_SESSION['user_id'] ?? null, 'User updated', "Updated user {$username} (#{$userId})");
 
+                    $db->commit();
                     echo json_encode(['success' => true, 'message' => 'User updated successfully']);
                 } else {
                     throw new Exception('Failed to update user');
                 }
                 
             } catch (Exception $e) {
+                if ($db->inTransaction()) {
+                    $db->rollback();
+                }
                 // Log failure
                 try {
                     $attempted = [
@@ -260,6 +270,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
             exit;
             
         case 'delete_user':
+            $db->beginTransaction();
             try {
                 $userId = (int)($_POST['user_id'] ?? 0);
                 
@@ -282,12 +293,16 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
                     $deletedUsername = $oldUser['username'] ?? ('ID ' . $userId);
                     logActivity($_SESSION['user_id'] ?? null, 'User deleted', "Deleted user {$deletedUsername} (#{$userId})");
 
+                    $db->commit();
                     echo json_encode(['success' => true, 'message' => 'User deleted successfully']);
                 } else {
                     throw new Exception('Failed to delete user');
                 }
                 
             } catch (Exception $e) {
+                if ($db->inTransaction()) {
+                    $db->rollback();
+                }
                 // Log failure
                 try {
                     logAuditTrail($_SESSION['user_id'] ?? null, 'user_delete_failed', 'users', $userId ?? null, null, ['error' => $e->getMessage()]);
@@ -326,8 +341,18 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
 
 // Get users with pagination
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-$limit = 25;
+$limit = isset($_GET['per_page']) ? max(5, min(100, (int)$_GET['per_page'])) : 25;
 $offset = ($page - 1) * $limit;
+
+// Sorting functionality
+$sortBy = isset($_GET['sort']) ? $_GET['sort'] : 'created_at';
+$sortOrder = isset($_GET['order']) && $_GET['order'] === 'asc' ? 'ASC' : 'DESC';
+
+// Validate sort column
+$allowedSorts = ['full_name', 'email', 'phone', 'role_name', 'is_active', 'created_at'];
+if (!in_array($sortBy, $allowedSorts)) {
+    $sortBy = 'created_at';
+}
 
 // Search functionality
 $search = isset($_GET['search']) ? trim($_GET['search']) : '';
@@ -366,6 +391,16 @@ $totalUsers = $countRow ? (int)$countRow['total'] : 0;
 $totalPages = max(1, (int)ceil($totalUsers / $limit));
 
 // Get users
+$orderMap = [
+    'full_name' => "CONCAT(u.surname, ' ', u.other_name)",
+    'email' => 'u.email',
+    'phone' => 'u.phone',
+    'role_name' => 'r.role_name',
+    'is_active' => 'u.is_active',
+    'created_at' => 'u.created_at'
+];
+$orderByExpr = $orderMap[$sortBy] . ' ' . $sortOrder;
+
 $usersQuery = "
     SELECT u.*, r.role_name,
            CONCAT(u.surname, ' ', u.other_name) as full_name,
@@ -373,12 +408,15 @@ $usersQuery = "
     FROM users u 
     LEFT JOIN roles r ON u.role_id = r.role_id 
     {$whereClause}
-    ORDER BY u.created_at DESC 
+    ORDER BY {$orderByExpr}
     LIMIT {$limit} OFFSET {$offset}
 ";
 
 $users = $db->select($usersQuery, $params);
 if ($users === false) { $users = []; }
+
+$showingStart = $totalUsers > 0 ? ($offset + 1) : 0;
+$showingEnd = min($offset + $limit, $totalUsers);
 
 // Get roles for dropdown
 $roles = $db->select("SELECT * FROM roles ORDER BY role_name");
@@ -482,11 +520,13 @@ require_once '../includes/header.php';
             <h6 class="m-0 font-weight-bold text-primary">Search & Filter</h6>
         </div>
         <div class="card-body">
-            <form method="GET" class="row g-3">
+            <form method="GET" class="row g-3 align-items-end">
                 <div class="col-md-4">
+                    <label class="form-label">Search</label>
                     <input type="text" class="form-control" name="search" placeholder="Search users..." value="<?php echo htmlspecialchars($search); ?>">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
+                    <label class="form-label">Role</label>
                     <select name="role" class="form-select">
                         <option value="">All Roles</option>
                         <?php foreach ($roles as $role): ?>
@@ -496,7 +536,8 @@ require_once '../includes/header.php';
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
+                    <label class="form-label">Status</label>
                     <select name="status" class="form-select">
                         <option value="">All Status</option>
                         <option value="active" <?php echo $statusFilter === 'active' ? 'selected' : ''; ?>>Active</option>
@@ -504,7 +545,17 @@ require_once '../includes/header.php';
                     </select>
                 </div>
                 <div class="col-md-2">
-                    <button type="submit" class="btn btn-primary w-100">Search</button>
+                    <label class="form-label">Per page</label>
+                    <select name="per_page" class="form-select" onchange="this.form.submit()">
+                        <?php foreach ([10,25,50,100] as $pp): ?>
+                            <option value="<?php echo $pp; ?>" <?php echo (int)$limit === (int)$pp ? 'selected' : ''; ?>><?php echo $pp; ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <input type="hidden" name="sort" value="<?php echo htmlspecialchars($sortBy); ?>">
+                <input type="hidden" name="order" value="<?php echo htmlspecialchars(strtolower($sortOrder)); ?>">
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">Apply</button>
                 </div>
             </form>
         </div>
@@ -516,16 +567,35 @@ require_once '../includes/header.php';
             <h6 class="m-0 font-weight-bold text-primary">Users List</h6>
         </div>
         <div class="card-body">
-            <div class="table-responsive">
+            <div class="table-responsive table-sticky-container">
                 <table class="table table-bordered" width="100%" cellspacing="0">
                     <thead>
                         <tr>
-                            <th>User</th>
-                            <th>Email</th>
-                            <th>Phone</th>
-                            <th>Role</th>
-                            <th>Status</th>
-                            <th>Joined</th>
+                            <?php
+                            function sort_link($label, $column, $currentSort, $currentOrder, $search, $roleFilter, $statusFilter, $limit, $page) {
+                                $order = ($currentSort === $column && strtolower($currentOrder) === 'asc') ? 'desc' : 'asc';
+                                $icon = '';
+                                if ($currentSort === $column) {
+                                    $icon = strtolower($currentOrder) === 'asc' ? ' <i class="fas fa-sort-up"></i>' : ' <i class="fas fa-sort-down"></i>';
+                                }
+                                $query = http_build_query([
+                                    'page' => $page,
+                                    'search' => $search,
+                                    'role' => $roleFilter,
+                                    'status' => $statusFilter,
+                                    'per_page' => $limit,
+                                    'sort' => $column,
+                                    'order' => $order
+                                ]);
+                                return "<a href=?$query class=\"text-decoration-none\">{$label}{$icon}</a>";
+                            }
+                            ?>
+                            <th><?php echo sort_link('User', 'full_name', $sortBy, $sortOrder, $search, $roleFilter, $statusFilter, $limit, $page); ?></th>
+                            <th><?php echo sort_link('Email', 'email', $sortBy, $sortOrder, $search, $roleFilter, $statusFilter, $limit, $page); ?></th>
+                            <th><?php echo sort_link('Phone', 'phone', $sortBy, $sortOrder, $search, $roleFilter, $statusFilter, $limit, $page); ?></th>
+                            <th><?php echo sort_link('Role', 'role_name', $sortBy, $sortOrder, $search, $roleFilter, $statusFilter, $limit, $page); ?></th>
+                            <th><?php echo sort_link('Status', 'is_active', $sortBy, $sortOrder, $search, $roleFilter, $statusFilter, $limit, $page); ?></th>
+                            <th><?php echo sort_link('Joined', 'created_at', $sortBy, $sortOrder, $search, $roleFilter, $statusFilter, $limit, $page); ?></th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -585,36 +655,41 @@ require_once '../includes/header.php';
                 </table>
             </div>
 
-            <!-- Pagination -->
-            <?php if ($totalPages > 1): ?>
-                <nav aria-label="Page navigation">
-                    <ul class="pagination justify-content-center">
-                        <?php if ($page > 1): ?>
-                            <li class="page-item">
-                                <a class="page-link" href="?page=<?php echo $page - 1; ?>&search=<?php echo urlencode($search); ?>&role=<?php echo $roleFilter; ?>&status=<?php echo $statusFilter; ?>">
-                                    Previous
-                                </a>
-                            </li>
-                        <?php endif; ?>
-                        
-                        <?php for ($i = max(1, $page - 2); $i <= min($totalPages, $page + 2); $i++): ?>
-                            <li class="page-item <?php echo $i == $page ? 'active' : ''; ?>">
-                                <a class="page-link" href="?page=<?php echo $i; ?>&search=<?php echo urlencode($search); ?>&role=<?php echo $roleFilter; ?>&status=<?php echo $statusFilter; ?>">
-                                    <?php echo $i; ?>
-                                </a>
-                            </li>
-                        <?php endfor; ?>
-                        
-                        <?php if ($page < $totalPages): ?>
-                            <li class="page-item">
-                                <a class="page-link" href="?page=<?php echo $page + 1; ?>&search=<?php echo urlencode($search); ?>&role=<?php echo $roleFilter; ?>&status=<?php echo $statusFilter; ?>">
-                                    Next
-                                </a>
-                            </li>
-                        <?php endif; ?>
-                    </ul>
-                </nav>
-            <?php endif; ?>
+            <div class="d-flex justify-content-between align-items-center">
+                <div class="text-muted small">
+                    Showing <?php echo number_format($showingStart); ?> to <?php echo number_format($showingEnd); ?> of <?php echo number_format($totalUsers); ?> entries
+                </div>
+                <!-- Pagination -->
+                <?php if ($totalPages > 1): ?>
+                    <nav aria-label="Page navigation">
+                        <ul class="pagination mb-0">
+                            <?php if ($page > 1): ?>
+                                <li class="page-item">
+                                    <a class="page-link" href="?page=<?php echo $page - 1; ?>&search=<?php echo urlencode($search); ?>&role=<?php echo $roleFilter; ?>&status=<?php echo $statusFilter; ?>&per_page=<?php echo $limit; ?>&sort=<?php echo urlencode($sortBy); ?>&order=<?php echo strtolower($sortOrder); ?>">
+                                        Previous
+                                    </a>
+                                </li>
+                            <?php endif; ?>
+                            
+                            <?php for ($i = max(1, $page - 2); $i <= min($totalPages, $page + 2); $i++): ?>
+                                <li class="page-item <?php echo $i == $page ? 'active' : ''; ?>">
+                                    <a class="page-link" href="?page=<?php echo $i; ?>&search=<?php echo urlencode($search); ?>&role=<?php echo $roleFilter; ?>&status=<?php echo $statusFilter; ?>&per_page=<?php echo $limit; ?>&sort=<?php echo urlencode($sortBy); ?>&order=<?php echo strtolower($sortOrder); ?>">
+                                        <?php echo $i; ?>
+                                    </a>
+                                </li>
+                            <?php endfor; ?>
+                            
+                            <?php if ($page < $totalPages): ?>
+                                <li class="page-item">
+                                    <a class="page-link" href="?page=<?php echo $page + 1; ?>&search=<?php echo urlencode($search); ?>&role=<?php echo $roleFilter; ?>&status=<?php echo $statusFilter; ?>&per_page=<?php echo $limit; ?>&sort=<?php echo urlencode($sortBy); ?>&order=<?php echo strtolower($sortOrder); ?>">
+                                        Next
+                                    </a>
+                                </li>
+                            <?php endif; ?>
+                        </ul>
+                    </nav>
+                <?php endif; ?>
+            </div>
         </div>
     </div>
 </div>
@@ -839,6 +914,20 @@ require_once '../includes/header.php';
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+/* Sticky table header and scrollable container */
+.table-sticky-container {
+    max-height: 60vh;
+    overflow-y: auto;
+    overflow-x: auto;
+}
+.table-sticky-container thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background-color: #f8f9fa; /* Bootstrap light */
+    box-shadow: inset 0 -1px 0 rgba(0,0,0,0.125), 0 2px 2px -2px rgba(0,0,0,0.1);
 }
 </style>
 
@@ -1207,27 +1296,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const $searchInput = $('input[name="search"]');
     $searchInput.on('input', debounce(function(){ $(this).closest('form').trigger('submit'); }, 600));
 
-    // Client-side sort for current page
-    function sortTableBy(selector, idx){
-        const $table = $(selector);
-        const $tbody = $table.find('tbody');
-        const rows = $tbody.find('tr').get();
-        const asc = !$table.data('sortAsc'+idx);
-        rows.sort(function(a,b){
-            const A = $(a).find('td').eq(idx).text().trim().toLowerCase();
-            const B = $(b).find('td').eq(idx).text().trim().toLowerCase();
-            if (A < B) return asc? -1:1; if (A > B) return asc? 1:-1; return 0;
-        });
-        $table.data('sortAsc'+idx, asc);
-        $.each(rows, function(_, r){ $tbody.append(r); });
-    }
-    $(document).on('click', 'table thead th.sortable', function(){
-        const $th = $(this); const idx = $th.index();
-        sortTableBy($th.closest('table'), idx);
-        $('table thead th').removeClass('sorted-asc sorted-desc');
-        const asc = $th.closest('table').data('sortAsc'+idx);
-        $th.addClass(asc ? 'sorted-asc' : 'sorted-desc');
-    });
+    // Client-side column sorting is disabled in favor of server-side sorting
 
     // Wire up when modals open
     $('#addUserModal').on('shown.bs.modal', function(){ 
@@ -1239,13 +1308,8 @@ document.addEventListener('DOMContentLoaded', function() {
         ensureStrengthUI(); 
     });
 
-    // Sortable markers
-    $('table thead th').each(function(){
-        const text = $(this).text().trim();
-        if (['User','Email','Phone','Role','Status','Joined'].includes(text)){
-            $(this).addClass('sortable').append(' <i class="fas fa-sort opacity-50"></i>');
-        }
-    });
+    // Remove old client-side sortable markers (server-side sorting now)
+    $('table thead th').removeClass('sortable');
 
     // Initialize tooltips
     var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));

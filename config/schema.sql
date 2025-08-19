@@ -383,17 +383,35 @@ ALTER TABLE users
 ADD COLUMN date_of_birth DATE,
 -- ... rest of the columns
 
--- Create indexes for better performance
+-- Create essential indexes for performance and common queries
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_username ON users(username);
 CREATE INDEX idx_users_role ON users(role_id);
+
 -- Ensure phone numbers are unique across users (allows multiple NULLs)
 ALTER TABLE users ADD UNIQUE KEY uniq_users_phone (phone);
+
+-- Performance-focused composite indexes for users
+CREATE INDEX idx_users_active_created ON users(is_active, created_at);
+CREATE INDEX idx_users_search_active ON users(surname, other_name, is_active);
+CREATE INDEX idx_users_role_active ON users(role_id, is_active);
+CREATE INDEX idx_users_email_active ON users(email, is_active);
+CREATE INDEX idx_users_phone_active ON users(phone, is_active);
+
+-- Audit and logging indexes
 CREATE INDEX idx_login_history_user ON login_history(user_id);
+CREATE INDEX idx_login_history_time ON login_history(login_time);
+CREATE INDEX idx_login_history_status ON login_history(login_status, login_time);
 CREATE INDEX idx_audit_logs_user ON audit_logs(user_id);
 CREATE INDEX idx_audit_logs_action ON audit_logs(action);
+CREATE INDEX idx_audit_logs_created ON audit_logs(created_at);
+CREATE INDEX idx_audit_logs_table_record ON audit_logs(table_name, record_id);
 CREATE INDEX idx_sessions_user ON user_sessions(user_id);
+CREATE INDEX idx_sessions_created ON user_sessions(created_at);
+
+-- Student and academic indexes
 CREATE INDEX idx_students_admission ON students(admission_number);
+CREATE INDEX idx_students_user_class ON students(user_id, class_id);
 ALTER TABLE users ADD COLUMN (
     current_level VARCHAR(20), -- "JSS 1", "SSS 2", etc.
     graduation_year YEAR,

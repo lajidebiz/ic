@@ -25,7 +25,13 @@ $pageTitle = 'User Management';
 if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
     header('Content-Type: application/json');
     
-    $action = $_REQUEST['action'] ?? '';
+    // Use method-specific action source to avoid GET overriding POST
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $action = $_POST['action'] ?? '';
+    } else {
+        $action = $_GET['action'] ?? '';
+    }
+    error_log('AJAX request: method=' . $_SERVER['REQUEST_METHOD'] . ' action=' . $action . ' POST_keys=' . implode(',', array_keys($_POST)));
     
     switch ($action) {
         case 'get_user':
@@ -147,6 +153,19 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
                 $username = trim($_POST['username'] ?? '');
                 $status = $_POST['status'] ?? 'active';
                 
+                // Debug logging for password handling
+                $rawPassword = $_POST['password'] ?? null;
+                $passwordSet = isset($_POST['password']);
+                $passwordEmpty = empty($rawPassword);
+                $passwordTrimmed = $passwordSet ? trim((string)$rawPassword) : '';
+                
+                error_log("Edit User Debug - UserID: $userId");
+                error_log("Password isset: " . ($passwordSet ? 'YES' : 'NO'));
+                error_log("Password raw value: '" . ($rawPassword ?? 'null') . "'");
+                error_log("Password empty check: " . ($passwordEmpty ? 'YES' : 'NO'));
+                error_log("Password trimmed: '" . $passwordTrimmed . "'");
+                error_log("Password will update: " . ($passwordSet && $passwordTrimmed !== '' ? 'YES' : 'NO'));
+                
                 if ($userId <= 0) {
                     throw new Exception('Invalid user ID');
                 }
@@ -185,17 +204,6 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
                 
                 $isActive = ($status === 'active') ? 1 : 0;
                 
-                $updateData = [
-                    'username' => $username,
-                    'surname' => $lastName,
-                    'other_name' => $firstName,
-                    'email' => $email,
-                    'phone' => $phone,
-                    'role_id' => $roleId,
-                    'is_active' => $isActive,
-                    'updated_at' => date('Y-m-d H:i:s')
-                ];
-                
                 // Build SQL update query compatible with Database::update
                 $setParts = [
                     'username = ?',
@@ -218,14 +226,21 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
                     date('Y-m-d H:i:s')
                 ];
                 
-                // Update password if provided
-                if (!empty($_POST['password'])) {
-                    $setParts[] = 'password_hash = ?';
-                    $params[] = password_hash($_POST['password'], PASSWORD_DEFAULT);
+                // Update password if provided (trim and check non-empty)
+                if (isset($_POST['password'])) {
+                    $newPassword = trim((string)$_POST['password']);
+                    if ($newPassword !== '') {
+                        $setParts[] = 'password_hash = ?';
+                        $params[] = password_hash($newPassword, PASSWORD_DEFAULT);
+                        error_log("Password hash will be updated for user $userId");
+                    }
                 }
                 
                 $sql = 'UPDATE users SET ' . implode(', ', $setParts) . ' WHERE user_id = ?';
                 $params[] = $userId;
+                
+                error_log("Final SQL: $sql");
+                error_log("Final params: " . json_encode($params));
                 
                 $result = $db->update($sql, $params);
                 
@@ -298,7 +313,6 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
                 } else {
                     throw new Exception('Failed to delete user');
                 }
-                
             } catch (Exception $e) {
                 if ($db->inTransaction()) {
                     $db->rollback();
@@ -333,10 +347,11 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
             $existing = $db->selectOne($sql, $params);
             echo json_encode(['unique' => !$existing]);
             exit;
+            
+        default:
+            echo json_encode(['success' => false, 'message' => 'Invalid action']);
+            exit;
     }
-    
-    echo json_encode(['success' => false, 'message' => 'Invalid action']);
-    exit;
 }
 
 // Get users with pagination
@@ -742,7 +757,12 @@ require_once '../includes/header.php';
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label for="addPassword" class="form-label">Password *</label>
-                                <input type="password" class="form-control" id="addPassword" name="password" required>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="addPassword" name="password" required>
+                                    <button class="btn btn-outline-secondary" type="button" id="addPasswordToggle">
+                                        <i class="fas fa-eye" id="addPasswordIcon"></i>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -827,7 +847,12 @@ require_once '../includes/header.php';
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label for="editPassword" class="form-label">Password (leave blank to keep current)</label>
-                                <input type="password" class="form-control" id="editPassword" name="password">
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="editPassword" name="password">
+                                    <button class="btn btn-outline-secondary" type="button" id="editPasswordToggle">
+                                        <i class="fas fa-eye" id="editPasswordIcon"></i>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1210,115 +1235,117 @@ document.addEventListener('DOMContentLoaded', function() {
         $label.text(texts[score]);
     }
 
-    // Attach inline uniqueness checks for Add form
-    function wireAddFormInlineValidation(){
-        const $u = $('#addUsername'), $e = $('#addEmail'), $p = $('#addPhone');
-
-        $u.on('input', debounce(function(){
-            const val = this.value.trim();
-            if (!val) { setFieldState($u, null); return; }
-            checkUnique('username', val, null, function(unique){
-                setFieldState($u, unique, unique ? 'Username is available' : 'Username is already taken');
+    // Attach inline uniqueness checks
+    const debouncedCheckUnique = debounce(checkUnique, 500);
+    
+    // Add form validation
+    $('#addEmail, #editEmail').on('input', function(){
+        const $this = $(this);
+        const val = $this.val().trim();
+        const excludeId = $this.closest('#editUserForm').length ? $('#editUserId').val() : 0;
+        if (val && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+            debouncedCheckUnique('email', val, excludeId, function(unique){
+                setFieldState($this, unique, unique ? 'Email is available' : 'Email already exists');
             });
-        }, 400));
-
-        $e.on('input', debounce(function(){
-            const val = this.value.trim();
-            if (!val) { setFieldState($e, null); return; }
-            checkUnique('email', val, null, function(unique){
-                setFieldState($e, unique, unique ? 'Email is available' : 'Email already exists');
-            });
-        }, 400));
-
-        $p.on('input', debounce(function(){
-            const raw = this.value; const val = raw.trim();
-            if (!val) { setFieldState($p, null); return; }
-            const normalized = normalizePhone(val);
-            if (normalized !== raw) { this.value = normalized; }
-            checkUnique('phone', normalized, null, function(unique){
-                setFieldState($p, unique, unique ? 'Phone is available' : 'Phone already exists');
-            });
-        }, 400));
-    }
-
-    // Attach inline uniqueness checks for Edit form
-    function wireEditFormInlineValidation(){
-        const $u = $('#editUsername'), $e = $('#editEmail'), $p = $('#editPhone');
-        function getId(){ return $('#editUserId').val() || ''; }
-
-        $u.on('input', debounce(function(){
-            const val = this.value.trim(); if (!val) { setFieldState($u, null); return; }
-            checkUnique('username', val, getId(), function(unique){
-                setFieldState($u, unique, unique ? 'Username is available' : 'Username is already taken');
-            });
-        }, 400));
-        
-        $e.on('input', debounce(function(){
-            const val = this.value.trim(); if (!val) { setFieldState($e, null); return; }
-            checkUnique('email', val, getId(), function(unique){
-                setFieldState($e, unique, unique ? 'Email is available' : 'Email already exists');
-            });
-        }, 400));
-        
-        $p.on('input', debounce(function(){
-            const raw = this.value; const val = raw.trim(); if (!val) { setFieldState($p, null); return; }
-            const normalized = normalizePhone(val);
-            if (normalized !== raw) { this.value = normalized; }
-            checkUnique('phone', normalized, getId(), function(unique){
-                setFieldState($p, unique, unique ? 'Phone is available' : 'Phone already exists');
-            });
-        }, 400));
-    }
-
-    // Wire password strength
-    function wirePasswordStrength(){
-        function setup(idInput, idBar, idText, toggleId){
-            const $i = $(idInput), $b = $(idBar), $t = $(idText), $tg = $(toggleId);
-            $i.on('input', function(){ applyStrength($b, $t, evaluateStrength(this.value)); });
-            $tg.on('click', function(){ const type = $i.attr('type')==='password'?'text':'password'; $i.attr('type', type); $(this).find('i').toggleClass('fa-eye fa-eye-slash'); });
+        } else {
+            setFieldState($this, null);
         }
-        setup('#addPassword', '#addPwBar', '#addPwText', '#addPwToggle');
-        setup('#editPassword', '#editPwBar', '#editPwText', '#editPwToggle');
-    }
-
-    // Insert strength meter UI if not present
-    function ensureStrengthUI(){
-        if ($('#addPwBar').length===0){
-            $('#addPassword').after('<div class="progress mt-1" style="height:6px;"><div id="addPwBar" class="progress-bar" style="width:0%"></div></div><div class="small mt-1 text-muted" id="addPwText">Too weak</div><button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="addPwToggle"><i class="fas fa-eye"></i></button>');
-        }
-        if ($('#editPwBar').length===0){
-            $('#editPassword').after('<div class="progress mt-1" style="height:6px;"><div id="editPwBar" class="progress-bar" style="width:0%"></div></div><div class="small mt-1 text-muted" id="editPwText">Too weak</div><button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="editPwToggle"><i class="fas fa-eye"></i></button>');
-        }
-        wirePasswordStrength();
-    }
-
-    // Enhance search input with debounce submit
-    const $searchInput = $('input[name="search"]');
-    $searchInput.on('input', debounce(function(){ $(this).closest('form').trigger('submit'); }, 600));
-
-    // Client-side column sorting is disabled in favor of server-side sorting
-
-    // Wire up when modals open
-    $('#addUserModal').on('shown.bs.modal', function(){ 
-        wireAddFormInlineValidation(); 
-        ensureStrengthUI(); 
     });
-    $('#editUserModal').on('shown.bs.modal', function(){ 
-        wireEditFormInlineValidation(); 
-        ensureStrengthUI(); 
+    
+    $('#addUsername, #editUsername').on('input', function(){
+        const $this = $(this);
+        const val = $this.val().trim();
+        const excludeId = $this.closest('#editUserForm').length ? $('#editUserId').val() : 0;
+        if (val && val.length >= 3) {
+            debouncedCheckUnique('username', val, excludeId, function(unique){
+                setFieldState($this, unique, unique ? 'Username is available' : 'Username already exists');
+            });
+        } else {
+            setFieldState($this, null);
+        }
     });
-
-    // Remove old client-side sortable markers (server-side sorting now)
-    $('table thead th').removeClass('sortable');
-
+    
+    $('#addPhone, #editPhone').on('input', function(){
+        const $this = $(this);
+        let val = $this.val();
+        val = normalizePhone(val);
+        $this.val(val);
+        const excludeId = $this.closest('#editUserForm').length ? $('#editUserId').val() : 0;
+        if (val && val.length >= 10) {
+            debouncedCheckUnique('phone', val, excludeId, function(unique){
+                setFieldState($this, unique, unique ? 'Phone is available' : 'Phone already exists');
+            });
+        } else {
+            setFieldState($this, null);
+        }
+    });
+    
+    // Password strength for add form
+    $('#addPassword').after('<div class="progress mt-1" style="height: 5px;"><div class="progress-bar" id="addPasswordStrength"></div></div><small class="text-muted" id="addPasswordLabel"></small>');
+    $('#addPassword').on('input', function(){
+        const score = evaluateStrength($(this).val());
+        applyStrength($('#addPasswordStrength'), $('#addPasswordLabel'), score);
+    });
+    
+    // Password strength for edit form
+    $('#editPassword').after('<div class="progress mt-1" style="height: 5px;"><div class="progress-bar" id="editPasswordStrength"></div></div><small class="text-muted" id="editPasswordLabel"></small>');
+    $('#editPassword').on('input', function(){
+        const val = $(this).val();
+        if (val) {
+            const score = evaluateStrength(val);
+            applyStrength($('#editPasswordStrength'), $('#editPasswordLabel'), score);
+        } else {
+            $('#editPasswordStrength').removeClass('bg-danger bg-warning bg-info bg-primary bg-success').css('width', '0%');
+            $('#editPasswordLabel').text('');
+        }
+    });
+    
+    // Password toggle functionality for add form
+    $('#addPasswordToggle').on('click', function() {
+        const passwordField = $('#addPassword');
+        const passwordIcon = $('#addPasswordIcon');
+        
+        if (passwordField.attr('type') === 'password') {
+            passwordField.attr('type', 'text');
+            passwordIcon.removeClass('fa-eye').addClass('fa-eye-slash');
+        } else {
+            passwordField.attr('type', 'password');
+            passwordIcon.removeClass('fa-eye-slash').addClass('fa-eye');
+        }
+    });
+    
+    // Password toggle functionality for edit form
+    $('#editPasswordToggle').on('click', function() {
+        const passwordField = $('#editPassword');
+        const passwordIcon = $('#editPasswordIcon');
+        
+        if (passwordField.attr('type') === 'password') {
+            passwordField.attr('type', 'text');
+            passwordIcon.removeClass('fa-eye').addClass('fa-eye-slash');
+        } else {
+            passwordField.attr('type', 'password');
+            passwordIcon.removeClass('fa-eye-slash').addClass('fa-eye');
+        }
+    });
+    
+    // Clear password field when edit modal opens
+    $('#editUserModal').on('show.bs.modal', function() {
+        $('#editPassword').val('');
+        $('#editPassword').attr('type', 'password');
+        $('#editPasswordIcon').removeClass('fa-eye-slash').addClass('fa-eye');
+        // Clear password strength indicators
+        $('#editPasswordStrength').removeClass('bg-danger bg-warning bg-info bg-primary bg-success').css('width', '0%');
+        $('#editPasswordLabel').text('');
+    });
+    
     // Initialize tooltips
-    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-    var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+    const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+    tooltipTriggerList.map(function (tooltipTriggerEl) {
         return new bootstrap.Tooltip(tooltipTriggerEl);
     });
 });
 </script>
 HTML;
-?>
 
-<?php require_once '../includes/footer.php'; ?>
+require_once '../includes/footer.php';
+?>

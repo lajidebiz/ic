@@ -9,6 +9,7 @@ if (!isset($_SESSION)) {
 }
 
 // Check if this page is being included from another page
+// Note: INCLUDED_FROM_PAGE may already be defined by auth.php
 if (!defined('INCLUDED_FROM_PAGE')) {
     define('INCLUDED_FROM_PAGE', true);
 }

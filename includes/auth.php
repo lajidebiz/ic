@@ -300,6 +300,7 @@ function requirePermission($permission) {
             echo json_encode(['success' => false, 'message' => 'Insufficient permissions']);
             exit();
         } else {
+            define('INCLUDED_FROM_PAGE', true);
             include __DIR__ . '/../errors/403.php';
             exit();
         }

@@ -224,6 +224,7 @@ function requirePermissionWithContext($permission, $context = []) {
             echo json_encode(['success' => false, 'message' => 'Access denied']);
             exit;
         } else {
+            define('INCLUDED_FROM_PAGE', true);
             include __DIR__ . '/../errors/403.php';
             exit;
         }
@@ -294,6 +295,7 @@ function rateLimitMiddleware($action, $maxAttempts = 10, $timeWindow = 300) {
                     'retry_after' => $timeWindow - (time() - $attempts['first_attempt'])
                 ]);
             } else {
+                define('INCLUDED_FROM_PAGE', true);
                 include __DIR__ . '/../errors/429.php';
             }
             exit;
@@ -325,6 +327,7 @@ function csrfMiddleware() {
             if (isAjaxRequest()) {
                 echo json_encode(['success' => false, 'message' => 'Invalid CSRF token']);
             } else {
+                define('INCLUDED_FROM_PAGE', true);
                 include __DIR__ . '/../errors/403.php';
             }
             exit;
